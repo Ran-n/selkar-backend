@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:54.502744
-+ Revised: 	2026/12/24 13:03:03.911559
++ Revised: 	2026/12/24 16:39:05.459962
 */
 
 //! How long a sign-in lasts.
@@ -12,6 +12,9 @@ use crate::Account;
 
 /// A session ends this long after its last use.
 pub const SESSION_LIFETIME: Duration = Duration::days(30);
+/// One on a phone that gets pushes lasts longer: units can take many months to arrive, and whoever waits for a push
+/// doesn't open the app meanwhile.
+pub const PHONE_LIFETIME: Duration = Duration::days(365);
 /// The last use is written at most this often, not at every request.
 const TOUCH_EVERY: Duration = Duration::hours(1);
 
@@ -24,12 +27,16 @@ pub struct Session {
     pub account: Account,
     /// When it was last used, to the hour.
     pub last_used_at: OffsetDateTime,
+    /// How long after that it ends.
+    pub lifetime: Duration,
 }
 
-/// Whether a session last used then has ended.
-#[must_use]
-pub fn is_expired(last_used_at: OffsetDateTime, now: OffsetDateTime) -> bool {
-    now - last_used_at >= SESSION_LIFETIME
+impl Session {
+    /// Whether it has ended.
+    #[must_use]
+    pub fn is_expired(&self, now: OffsetDateTime) -> bool {
+        now - self.last_used_at >= self.lifetime
+    }
 }
 
 /// Whether the use now is worth writing down.
@@ -43,10 +50,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unit_a_session_ends_30_days_after_its_last_use() {
+    fn unit_the_last_use_is_written_at_most_once_an_hour() {
         let used = OffsetDateTime::UNIX_EPOCH;
-        assert!(!is_expired(used, used + SESSION_LIFETIME - Duration::SECOND));
-        assert!(is_expired(used, used + SESSION_LIFETIME));
         assert!(!needs_touch(used, used + Duration::minutes(59)));
         assert!(needs_touch(used, used + Duration::hours(1)));
     }

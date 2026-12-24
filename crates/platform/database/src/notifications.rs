@@ -1,12 +1,12 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.348526
-+ Revised: 	2026/12/24 15:53:01.711517
++ Revised: 	2026/12/24 16:39:05.550544
 */
 
 //! What people are told, in PostgreSQL. [`notify`] runs inside the change it tells about, so both happen or neither.
 
-use selkar_backend_accounts::{AccountId, StoreError};
+use selkar_backend_accounts::{AccountId, PHONE_LIFETIME, StoreError};
 use selkar_backend_health::Later;
 use selkar_backend_notifications::{
     MAX_AGE, MAX_ATTEMPTS, Notice, Notification, NotificationKind, NotificationStore, Push, PushError, PushStore,
@@ -15,13 +15,16 @@ use selkar_backend_notifications::{
 use selkar_backend_vendors::Page;
 use sqlx::PgConnection;
 use sqlx::postgres::PgListener;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 
 use crate::{Database, store_error};
 
 /// Where PostgreSQL says that there is something new for the worker.
 const CHANNEL: &str = "selkar_work";
-const BATCH: i64 = 100;
+/// So few that they are all tried before the claim ends.
+const BATCH: i64 = 40;
+/// A push taken by a server that then stopped is due again after this.
+const CLAIM: Duration = Duration::minutes(5);
 
 fn kind(name: &str) -> Result<NotificationKind, StoreError> {
     NotificationKind::parse(name).ok_or_else(|| StoreError::Failed(format!("unknown notification {name:?}")))
@@ -44,11 +47,13 @@ pub(crate) async fn notify(
                AS new (account, kind, preorder) RETURNING id, account_id, kind) \
                INSERT INTO push_delivery (notification_id, push_device_id, next_attempt_at) \
                SELECT told.id, push_device.id, $4 FROM told \
-               JOIN session ON session.account_id = told.account_id \
+               JOIN session ON session.account_id = told.account_id AND session.last_used_at > $5 \
                JOIN push_device ON push_device.session_id = session.id \
                WHERE NOT EXISTS (SELECT 1 FROM push_opt_out \
-               WHERE push_opt_out.account_id = told.account_id AND push_opt_out.kind = told.kind)";
+               WHERE push_opt_out.account_id = told.account_id AND push_opt_out.kind = told.kind) \
+               FOR KEY SHARE OF push_device"; // a phone signing out meanwhile must not fail the change
     let query = sqlx::query(sql).bind(accounts).bind(kinds).bind(preorders).bind(now);
+    let query = query.bind(now - PHONE_LIFETIME);
     query.execute(&mut *change).await.map_err(store_error)?;
     wake(change).await
 }
@@ -161,13 +166,14 @@ impl NotificationStore for Database {
     }
 }
 
-type Due = (i64, i64, String, String, Option<i64>, Option<String>, i32);
+type Due = (i64, i64, String, i64, String, Option<i64>, Option<String>, i32);
 
-fn push((id, notification, token, name, preorder, title, attempts): Due) -> Result<Push, StoreError> {
+fn push((id, notification, token, account, name, preorder, title, attempts): Due) -> Result<Push, StoreError> {
     Ok(Push {
         id,
         notification,
         token,
+        account: AccountId(account),
         kind: kind(&name)?,
         preorder: preorder.zip(title),
         attempts,
@@ -181,18 +187,26 @@ impl PushStore for Database {
 
     fn due_pushes(&self, now: OffsetDateTime) -> Later<'_, Result<Vec<Push>, StoreError>> {
         Box::pin(async move {
-            let sql = "SELECT push_delivery.id, notification_id, token, notification.kind, preorder_id, preorder.title, \
-                       attempts \
-                       FROM push_delivery JOIN push_device ON push_device.id = push_device_id \
+            // taken in the same statement, so two servers never send the same one
+            let sql = "WITH due AS (SELECT push_delivery.id FROM push_delivery \
                        JOIN notification ON notification.id = notification_id \
-                       LEFT JOIN preorder ON preorder.id = preorder_id \
                        WHERE sent_at IS NULL AND attempts < $1 AND next_attempt_at <= $2 \
-                       AND notification.created_at > $3 ORDER BY push_delivery.id LIMIT $4";
+                       AND notification.created_at > $3 ORDER BY push_delivery.id LIMIT $4 \
+                       FOR UPDATE OF push_delivery SKIP LOCKED), \
+                       taken AS (UPDATE push_delivery SET next_attempt_at = $5 FROM due \
+                       WHERE push_delivery.id = due.id \
+                       RETURNING push_delivery.id, notification_id, push_device_id, attempts) \
+                       SELECT taken.id, notification_id, token, account_id, notification.kind, preorder_id, \
+                       preorder.title, attempts \
+                       FROM taken JOIN push_device ON push_device.id = push_device_id \
+                       JOIN notification ON notification.id = notification_id \
+                       LEFT JOIN preorder ON preorder.id = preorder_id ORDER BY taken.id";
             let query = sqlx::query_as(sql)
                 .bind(MAX_ATTEMPTS)
                 .bind(now)
                 .bind(now - MAX_AGE)
-                .bind(BATCH);
+                .bind(BATCH)
+                .bind(now + CLAIM);
             let rows: Vec<Due> = query.fetch_all(&self.pool).await.map_err(store_error)?;
             rows.into_iter().map(push).collect()
         })

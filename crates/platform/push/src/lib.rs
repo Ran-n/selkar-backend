@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.689570
-+ Revised: 	2026/12/24 15:53:01.802783
++ Revised: 	2026/12/24 16:39:05.616456
 */
 
 //! Pushes to Android phones through Firebase Cloud Messaging's HTTP v1 API. A push carries what happened and the
@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use reqwest::StatusCode;
 use selkar_backend_health::Later;
-use selkar_backend_notifications::{Push, PushError, PushSender};
+use selkar_backend_notifications::{MAX_AGE, Push, PushError, PushSender};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -23,6 +23,8 @@ use tokio::sync::Mutex;
 
 const FCM: &str = "https://fcm.googleapis.com";
 const TIMEOUT: Duration = Duration::from_secs(10);
+/// How long Google isn't asked for a key again after it gave none.
+const PAUSE: time::Duration = time::Duration::seconds(30);
 /// A key this close to its end is replaced.
 const SPARE: time::Duration = time::Duration::minutes(1);
 
@@ -31,14 +33,19 @@ pub struct Firebase {
     http: reqwest::Client,
     base: String,
     credentials: Credentials,
-    access: Mutex<Option<Access>>,
+    access: Mutex<Access>,
 }
 
-/// A key Google gave for about an hour.
-#[derive(Clone)]
-struct Access {
-    key: String,
-    ends_at: OffsetDateTime,
+/// What Google said last when asked for a key.
+#[derive(Clone, Default)]
+enum Access {
+    /// Nothing yet, or the key was refused.
+    #[default]
+    None,
+    /// A key for about an hour.
+    Until(OffsetDateTime, String),
+    /// No. The pushes until then fail at once, instead of each waiting for the same answer.
+    NotUntil(OffsetDateTime, PushError),
 }
 
 #[derive(Deserialize)]
@@ -71,9 +78,25 @@ impl Firebase {
     async fn access(&self) -> Result<String, PushError> {
         let mut access = self.access.lock().await;
         let now = OffsetDateTime::now_utc();
-        if let Some(access) = access.as_ref().filter(|access| access.ends_at - SPARE > now) {
-            return Ok(access.key.clone());
+        match &*access {
+            Access::Until(end, key) if *end - SPARE > now => return Ok(key.clone()),
+            Access::NotUntil(end, error) if *end > now => return Err(error.clone()),
+            _ => {}
         }
+        match self.new_key(now).await {
+            Ok(granted) => {
+                let ends_at = now + time::Duration::seconds(granted.expires_in);
+                *access = Access::Until(ends_at, granted.access_token.clone());
+                Ok(granted.access_token)
+            }
+            Err(error) => {
+                *access = Access::NotUntil(OffsetDateTime::now_utc() + PAUSE, error.clone());
+                Err(error)
+            }
+        }
+    }
+
+    async fn new_key(&self, now: OffsetDateTime) -> Result<Granted, PushError> {
         let assertion = self
             .credentials
             .assertion(now)
@@ -84,26 +107,23 @@ impl Firebase {
         ];
         let request = self.http.post(self.credentials.token_uri()).form(&form);
         let answer = request.send().await.and_then(reqwest::Response::error_for_status);
-        let granted: Granted = answer
-            .map_err(|error| failed(&error))?
-            .json()
-            .await
-            .map_err(|error| failed(&error))?;
-        let new = Access {
-            key: granted.access_token,
-            ends_at: now + time::Duration::seconds(granted.expires_in),
-        };
-        Ok(access.insert(new).key.clone())
+        let answer = answer.map_err(|error| failed(&error))?;
+        answer.json().await.map_err(|error| failed(&error))
     }
 }
 
 fn message(push: &Push) -> Value {
-    let mut data = json!({ "notification": push.notification.to_string(), "kind": push.kind.as_str() });
+    let mut data = json!({
+        "notification": push.notification.to_string(),
+        "account": push.account.0.to_string(),
+        "kind": push.kind.as_str(),
+    });
+    let android = json!({ "priority": "high", "ttl": format!("{}s", MAX_AGE.whole_seconds()) });
     if let Some((id, title)) = &push.preorder {
         data["preorder"] = json!(id.to_string());
         data["title"] = json!(title);
     }
-    json!({ "message": { "token": push.token, "data": data, "android": { "priority": "high" } } })
+    json!({ "message": { "token": push.token, "data": data, "android": android } })
 }
 
 /// Whether Firebase says that the app is gone from the phone.
@@ -127,7 +147,7 @@ impl PushSender for Firebase {
                 return Ok(());
             }
             if status == StatusCode::UNAUTHORIZED {
-                self.access.lock().await.take();
+                *self.access.lock().await = Access::None;
             }
             let body = answer.json::<Value>().await.unwrap_or_default();
             if is_gone(&body) {

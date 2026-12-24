@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.335211
-+ Revised: 	2026/12/24 14:17:56.465423
++ Revised: 	2026/12/24 16:39:05.311693
 */
 
 //! Who is asking: the session token from the `Authorization` header or, on the web, the cookie.
@@ -9,7 +9,7 @@
 use axum::extract::FromRequestParts;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
-use selkar_backend_accounts::{AccountId, Session, Token, is_expired, needs_touch};
+use selkar_backend_accounts::{AccountId, Session, Token, needs_touch};
 
 use crate::{ApiError, AppState, cookie};
 
@@ -33,7 +33,7 @@ impl FromRequestParts<AppState> for CurrentAccount {
             .await?
             .ok_or_else(ApiError::signed_out)?;
         let now = state.clock.now();
-        if is_expired(session.last_used_at, now) {
+        if session.is_expired(now) {
             state.accounts.end_session(session.id).await?;
             return Err(ApiError::signed_out());
         }

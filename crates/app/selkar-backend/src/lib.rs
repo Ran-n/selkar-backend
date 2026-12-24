@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:50.135066
-+ Revised: 	2026/12/24 15:30:02.350848
++ Revised: 	2026/12/24 16:39:05.342509
 */
 
 //! The composition root: settings, logging, wiring the database into the routes, and running until
@@ -16,7 +16,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use selkar_backend_accounts::{AccountStore, Clock, Email, SESSION_LIFETIME};
+use selkar_backend_accounts::{AccountStore, Clock, Email};
 use selkar_backend_api_shared::{AppState, Attempts};
 use selkar_backend_database::Database;
 use selkar_backend_notifications::PushSender;
@@ -86,7 +86,7 @@ async fn purge_sessions(database: Database) {
     let mut every = tokio::time::interval(PURGE_EVERY);
     loop {
         every.tick().await;
-        match database.purge_sessions(SystemClock.now() - SESSION_LIFETIME).await {
+        match database.purge_sessions(SystemClock.now()).await {
             Ok(count) => tracing::info!(target: "selkar_backend", count, "ended sessions deleted"),
             Err(error) => tracing::error!(target: "selkar_backend", %error, "ended sessions not deleted"),
         }

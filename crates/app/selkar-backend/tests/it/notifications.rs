@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:14.394680
-+ Revised: 	2026/12/24 15:27:14.394680
++ Revised: 	2026/12/24 16:39:05.371380
 */
 
 //! Who is told what, and which pushes go out.
@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::http::StatusCode;
 use selkar_backend::worker::Worker;
+use selkar_backend_accounts::AccountStore;
 use selkar_backend_health::Later;
 use selkar_backend_notifications::{MAX_ATTEMPTS, Push, PushError, PushSender};
 use serde_json::{Value, json};
@@ -376,4 +377,64 @@ async fn a_change_wakes_the_sleeping_worker(pool: PgPool) {
         .await
         .expect("the worker woke up");
     running.abort();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_change_that_fails_after_telling_takes_it_back(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let vendor = service.vendor("A Tenda").await;
+    let id = service.open(&vendor, json!({})).await;
+    let buyer = service.someone("buyer@example.org").await;
+    sign_up(&service, &buyer, (id, 1)).await;
+    let sql = "CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no''; END'; \
+               CREATE TRIGGER fail BEFORE UPDATE ON preorder FOR EACH ROW EXECUTE FUNCTION fail()";
+    sqlx::raw_sql(sql).execute(&service.pool).await.unwrap();
+    let route = format!("POST /api/v1/preorders/{id}/status");
+    let failed = service.ask(&route, &vendor, json!({ "status": "cancelled" })).await;
+    assert!(failed.status.is_server_error());
+    assert!(service.told(&buyer).await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_servers_never_send_the_same_push(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let phones = Arc::<Phones>::default();
+    let admin = service.admin().await;
+    register(&service, &admin, "phone").await;
+    for name in ["one", "two", "three", "four"] {
+        let owner = service.someone(&format!("{name}@example.org")).await;
+        let made = service
+            .ask("POST /api/v1/vendors", &owner, json!({ "name": name }))
+            .await;
+        made.expect(StatusCode::CREATED);
+    }
+    let (one, two) = (worker(&service, &phones), worker(&service, &phones));
+    let (one, two) = tokio::join!(one.round(), two.round());
+    one.and(two).unwrap();
+    assert_eq!(phones.take().len(), 4);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_phone_stays_signed_in_for_a_year_and_other_sign_ins_for_a_month(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let phones = Arc::<Phones>::default();
+    let admin = service.admin().await;
+    register(&service, &admin, "phone").await;
+    let other = service.someone("other@example.org").await;
+    service.wait(Duration::days(40));
+    let (database, clock) = service.insides();
+    let ended = service.ask("GET /api/v1/me", &other, Value::Null).await;
+    ended.refused(StatusCode::UNAUTHORIZED, "signed_out");
+    database.purge_sessions(clock.now()).await.unwrap();
+    let owner = service.someone("owner@example.org").await;
+    let made = service
+        .ask("POST /api/v1/vendors", &owner, json!({ "name": "A Tenda" }))
+        .await;
+    made.expect(StatusCode::CREATED);
+    worker(&service, &phones).round().await.unwrap();
+    assert_eq!(phones.take().len(), 1, "the phone still hears");
+    assert_eq!(unread(&service, &admin).await, 1);
+    service.wait(Duration::days(365));
+    let ended = service.ask("GET /api/v1/me", &admin, Value::Null).await;
+    ended.refused(StatusCode::UNAUTHORIZED, "signed_out");
 }

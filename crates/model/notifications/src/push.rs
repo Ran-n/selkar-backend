@@ -1,12 +1,12 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.225131
-+ Revised: 	2026/12/24 15:53:01.586841
++ Revised: 	2026/12/24 16:39:05.488372
 */
 
 //! Pushes to phones: what one says, and when it is tried again.
 
-use selkar_backend_accounts::StoreError;
+use selkar_backend_accounts::{AccountId, StoreError};
 use selkar_backend_health::Later;
 use time::{Duration, OffsetDateTime};
 
@@ -14,7 +14,7 @@ use crate::NotificationKind;
 
 /// A push that failed this often is given up; the list in the app has it anyway.
 pub const MAX_ATTEMPTS: i32 = 6;
-/// Nobody wants yesterday's push.
+/// Nobody wants yesterday's push. Firebase drops one for a phone that was off this long, too.
 pub const MAX_AGE: Duration = Duration::days(1);
 
 const FIRST_RETRY: Duration = Duration::minutes(1);
@@ -43,6 +43,8 @@ pub struct Push {
     pub notification: i64,
     /// The phone's token.
     pub token: String,
+    /// Whom it is for, because the phone may have changed hands since.
+    pub account: AccountId,
     /// What happened.
     pub kind: NotificationKind,
     /// To which preorder: its number and its title.

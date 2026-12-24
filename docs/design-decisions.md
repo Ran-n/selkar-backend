@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.299075
-+ Revised: 	2026/12/24 15:30:03.197560
++ Revised: 	2026/12/24 16:39:05.717801
 -->
 
 # Design decisions
@@ -71,14 +71,17 @@ none.
 
 ## One worker, inside the server
 
-A queue service would be one more thing to run for a few pushes a day. The worker sleeps until the next deadline or
-retry, and PostgreSQL's `NOTIFY` wakes it when a change brings something sooner. A failed push is tried again after
+A queue service would be one more thing to run for a few pushes a day. Two servers can run at once, as
+during an update: each push is taken by one of them. The worker sleeps until the next deadline or retry, and PostgreSQL's `NOTIFY` wakes it when a change brings something sooner. A failed push is tried again after
 longer and longer waits, and given up after a few tries or when it is old news.
 
 ## A phone belongs to a sign-in
 
-Signing out ends the phone's pushes without another request, and the next person on that phone never gets the last
-one's. That holds for a sign-in that ran out, too.
+Signing out ends the phone's pushes without another request, and so does a sign-in that ran out. A push Firebase already
+has can still arrive, for a day at most; it names its account, and the app shows only those of whoever is signed in.
+
+A sign-in on a phone with pushes lasts a year instead of 30 days. Units can take many months to arrive, and whoever waits
+for a push doesn't open the app meanwhile.
 
 ## Pushes carry no text
 

@@ -1,13 +1,14 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.808788
-+ Revised: 	2026/12/24 15:53:01.932266
++ Revised: 	2026/12/24 16:39:05.648835
 */
 
 //! Pushes against a stand-in for Google and Firebase. `key.der` was made for these tests and opens nothing.
 
 use data_encoding::{BASE64, BASE64URL_NOPAD};
 use ring::signature::{KeyPair, RSA_PKCS1_2048_8192_SHA256, RsaKeyPair, UnparsedPublicKey};
+use selkar_backend_accounts::AccountId;
 use selkar_backend_notifications::{NotificationKind, Push, PushError, PushSender};
 use selkar_backend_push::{BadCredentials, Credentials, Firebase};
 use serde_json::{Value, json};
@@ -32,6 +33,7 @@ fn push(preorder: Option<(i64, String)>) -> Push {
         id: 1,
         notification: 5,
         token: "phone".into(),
+        account: AccountId(3),
         kind: NotificationKind::Arrived,
         preorder,
         attempts: 0,
@@ -55,12 +57,13 @@ async fn pushes_carry_no_text_and_share_one_key() {
     assert_eq!(firebase.send(&push(Some((7, "Caixa".into())))).await, Ok(()));
     assert_eq!(firebase.send(&push(None)).await, Ok(()));
     let asked = server.received_requests().await.unwrap();
-    let data = json!({ "notification": "5", "kind": "arrived", "preorder": "7", "title": "Caixa" });
-    let message = json!({ "message": { "token": "phone", "data": data, "android": { "priority": "high" } } });
+    let data = json!({ "notification": "5", "account": "3", "kind": "arrived", "preorder": "7", "title": "Caixa" });
+    let message =
+        json!({ "message": { "token": "phone", "data": data, "android": { "priority": "high", "ttl": "86400s" } } });
     assert_eq!(asked[1].body_json::<Value>().unwrap(), message);
     assert_eq!(
         asked[2].body_json::<Value>().unwrap()["message"]["data"],
-        json!({ "notification": "5", "kind": "arrived" })
+        json!({ "notification": "5", "account": "3", "kind": "arrived" })
     );
 }
 
@@ -105,4 +108,15 @@ fn a_wrong_file_is_refused_without_showing_it() {
     assert!(matches!(Credentials::parse("{}").err(), Some(BadCredentials::File(_))));
     let broken = file("https://example.org").replace("MII", "!!!");
     assert_eq!(Credentials::parse(&broken).err(), Some(BadCredentials::Key));
+}
+
+#[tokio::test]
+async fn google_is_not_asked_again_at_once_when_it_gives_no_key() {
+    let server = MockServer::start().await;
+    let down = Mock::given(path("/token")).respond_with(ResponseTemplate::new(503));
+    down.expect(1).mount(&server).await;
+    let firebase = Firebase::at(server.uri(), Credentials::parse(&file(&server.uri())).unwrap()).unwrap();
+    for _ in 0..3 {
+        assert!(matches!(firebase.send(&push(None)).await, Err(PushError::Failed(_))));
+    }
 }

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:54.399583
-+ Revised: 	2026/12/24 14:03:06.725882
++ Revised: 	2026/12/24 16:39:05.429705
 */
 
 //! What accounts need from the outside: a store, a hasher and a clock.
@@ -71,8 +71,8 @@ pub trait AccountStore: Send + Sync {
     fn end_session(&self, session: i64) -> Later<'_, Result<(), StoreError>>;
     /// Ends every session of the account.
     fn end_sessions(&self, account: AccountId) -> Later<'_, Result<(), StoreError>>;
-    /// Deletes the sessions last used before `limit`; answers how many.
-    fn purge_sessions(&self, limit: OffsetDateTime) -> Later<'_, Result<u64, StoreError>>;
+    /// Deletes the sessions that have ended by `now`; answers how many.
+    fn purge_sessions(&self, now: OffsetDateTime) -> Later<'_, Result<u64, StoreError>>;
     /// Changes the account's type and records who did it; `None` when there is no such account.
     fn set_kind(
         &self,

@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:44.043320
-+ Revised: 	2026/12/24 15:53:10.376320
++ Revised: 	2026/12/24 16:39:05.280963
 -->
 
 # Changelog
@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Added a year-long sign-in for phones that get pushes, so units that take months to arrive are still announced.
 - Added listing preorders by several statuses at once, so priority accounts can find the ones that closed.
 - Added notifications about sign-ups, preorders and shops, with pushes to Android phones and a choice of which to get; a push names its entry,
   so opening it marks it read.

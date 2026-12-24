@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:11.625378
-+ Revised: 	2026/12/24 15:30:02.991730
++ Revised: 	2026/12/24 16:39:05.582646
 */
 
 //! Sign-ups in PostgreSQL. Every change locks the preorder's row first, so changes to one preorder queue up.
@@ -250,7 +250,8 @@ impl ReservationStore for Database {
             };
             let over_before = over(&mut change, &preorder).await?;
             let written = write(&mut change, sign_up, place).await?;
-            if place.granted.is_some() {
+            // asking again for the units it already has is no news
+            if place.granted > before.as_ref().and_then(|before| before.granted) {
                 let mut kinds = vec![NotificationKind::LatePriority];
                 if over_before == 0 && over(&mut change, &preorder).await? > 0 {
                     kinds.push(NotificationKind::OverStock);

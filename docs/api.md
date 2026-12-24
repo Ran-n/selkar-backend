@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:56.535315
-+ Revised: 	2026/12/24 15:53:02.046043
++ Revised: 	2026/12/24 16:39:05.683305
 -->
 
 # API
@@ -34,7 +34,7 @@ copies of them.
 ## Signing in
 
 A request proves who it is from with `Authorization: Bearer <token>`, or on the web with the `__Host-selkar` cookie. A
-sign-in ends 30 days after its last use. Every answer to a request with the cookie sends it again, so the browser keeps
+sign-in ends 30 days after its last use, or a year on a phone that gets pushes. Every answer to a request with the cookie sends it again, so the browser keeps
 it as long.
 
 In 15 minutes, one address may give 10 wrong passwords for one email, and 60 wrong passwords and new accounts in all. One
@@ -190,7 +190,7 @@ there is never one without the other. A preorder's vendor isn't told what they d
 | `PUT /api/v1/me/push-device` | `token`, from Firebase | 204. This sign-in's pushes go to that phone, until it ends. 422 `invalid_token` |
 | `GET`, `PUT /api/v1/me/push-opt-outs` | `kinds`, the ones not to push | 200 `{"kinds"}`. The list still has them |
 
-A push carries only data: `notification` (the entry's number) and `kind`, and `preorder` and `title` when it is about one. The app writes the text.
+A push carries only data: `notification` (the entry's number), `account` (whom it is for) and `kind`, and `preorder` and `title` when it is about one. The app writes the text.
 
 ## Admins
 

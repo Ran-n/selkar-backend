@@ -1,13 +1,14 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:55.591126
-+ Revised: 	2026/12/24 14:03:06.859521
++ Revised: 	2026/12/24 16:39:05.519579
 */
 
 //! Accounts and sessions in PostgreSQL.
 
 use selkar_backend_accounts::{
-    Account, AccountId, AccountKind, AccountStore, Email, NewAccount, Session, StoreError, TokenHash,
+    Account, AccountId, AccountKind, AccountStore, Email, NewAccount, PHONE_LIFETIME, SESSION_LIFETIME, Session,
+    StoreError, TokenHash,
 };
 use selkar_backend_health::Later;
 use time::OffsetDateTime;
@@ -45,6 +46,7 @@ impl TryFrom<AccountRow> for Account {
 struct SessionRow {
     session_id: i64,
     last_used_at: OffsetDateTime,
+    has_phone: bool,
     #[sqlx(flatten)]
     account: AccountRow,
 }
@@ -128,6 +130,7 @@ impl AccountStore for Database {
     fn session(&self, token: TokenHash) -> Later<'_, Result<Option<Session>, StoreError>> {
         Box::pin(async move {
             let sql = "SELECT s.id AS session_id, s.last_used_at, \
+                       EXISTS (SELECT 1 FROM push_device WHERE session_id = s.id) AS has_phone, \
                        a.id, a.email, a.display_name, a.kind, a.is_admin, a.created_at \
                        FROM session s JOIN account a ON a.id = s.account_id WHERE s.token_hash = $1";
             let row: Option<SessionRow> = sqlx::query_as(sql)
@@ -141,6 +144,11 @@ impl AccountStore for Database {
                 id: row.session_id,
                 account,
                 last_used_at: row.last_used_at,
+                lifetime: if row.has_phone {
+                    PHONE_LIFETIME
+                } else {
+                    SESSION_LIFETIME
+                },
             }))
         })
     }
@@ -168,9 +176,11 @@ impl AccountStore for Database {
         })
     }
 
-    fn purge_sessions(&self, limit: OffsetDateTime) -> Later<'_, Result<u64, StoreError>> {
+    fn purge_sessions(&self, now: OffsetDateTime) -> Later<'_, Result<u64, StoreError>> {
         Box::pin(async move {
-            let query = sqlx::query("DELETE FROM session WHERE last_used_at <= $1").bind(limit);
+            let sql = "DELETE FROM session WHERE last_used_at <= $1 AND (last_used_at <= $2 \
+                       OR NOT EXISTS (SELECT 1 FROM push_device WHERE session_id = session.id))";
+            let query = sqlx::query(sql).bind(now - SESSION_LIFETIME).bind(now - PHONE_LIFETIME);
             query
                 .execute(&self.pool)
                 .await

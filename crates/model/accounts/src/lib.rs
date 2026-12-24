@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:54.200657
-+ Revised: 	2026/12/24 13:03:03.518324
++ Revised: 	2026/12/24 16:39:05.400086
 */
 
 //! Accounts, passwords and sessions: what is valid, how long a sign-in lasts, and what the store and
@@ -15,7 +15,7 @@ mod session;
 pub use identity::{DisplayName, Email, InvalidIdentity};
 pub use secrets::{InvalidPassword, InvalidToken, Password, Token, TokenHash};
 pub use services::{AccountStore, Clock, Crypto, CryptoError, NewAccount, StoreError};
-pub use session::{SESSION_LIFETIME, Session, is_expired, needs_touch};
+pub use session::{PHONE_LIFETIME, SESSION_LIFETIME, Session, needs_touch};
 
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
