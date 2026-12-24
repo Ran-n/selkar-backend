@@ -1,13 +1,17 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:56.125322
-+ Revised: 	2026/12/24 12:21:56.125322
++ Revised: 	2026/12/24 13:03:05.150186
 */
 
 //! PostgreSQL behind the model's traits, and the migrations that own the schema (`migrations/`).
 
+mod accounts;
+mod vendors;
+
 use std::time::Duration;
 
+use selkar_backend_accounts::StoreError;
 use selkar_backend_health::{HealthCheck, Later, Unavailable};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -39,6 +43,14 @@ impl Database {
     /// Closes every connection.
     pub async fn close(&self) {
         self.pool.close().await;
+    }
+}
+
+/// A broken uniqueness rule is [`StoreError::Taken`]; anything else is the database failing.
+fn store_error(error: sqlx::Error) -> StoreError {
+    match error.as_database_error() {
+        Some(database) if database.is_unique_violation() => StoreError::Taken,
+        _ => StoreError::Failed(error.to_string()),
     }
 }
 

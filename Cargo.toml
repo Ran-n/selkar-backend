@@ -1,7 +1,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/12/24 12:21:45.638702
-#+ Revised: 	2026/12/24 12:21:45.638702
+#+ Revised: 	2026/12/24 13:02:57.513293
 # ------------------------------------------------------------------------------
 
 [workspace]
@@ -17,20 +17,32 @@ authors = ["Ran# <ran.hash@proton.me>"]
 publish = false
 
 [workspace.dependencies]
+selkar-backend-accounts = { path = "crates/model/accounts" }
+selkar-backend-vendors = { path = "crates/model/vendors" }
+selkar-backend-passwords = { path = "crates/platform/passwords" }
 selkar-backend-health = { path = "crates/model/health" }
 selkar-backend-api-shared = { path = "crates/api/shared" }
+selkar-backend-api-accounts = { path = "crates/api/accounts" }
+selkar-backend-api-vendors = { path = "crates/api/vendors" }
 selkar-backend-api-health = { path = "crates/api/health" }
 selkar-backend-database = { path = "crates/platform/database" }
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query"] }
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query", "macros"] }
+# `pure`: no C or assembly, so the Linux binaries cross-build with rust-lld alone; it hashes 32-byte secrets.
+blake3 = { version = "1.8", default-features = false, features = ["std", "pure"] }
+data-encoding = "2.11"
+getrandom = "0.4"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "time"] }
 thiserror = "2.0"
+time = { version = "0.3", features = ["formatting", "macros", "parsing", "serde"] }
 tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "net", "signal", "sync", "time", "macros", "io-util"] }
 tower = { version = "0.5", default-features = false, features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "json", "env-filter", "std"] }
 http-body-util = "0.1"
+proptest = "1.12"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -55,3 +67,10 @@ lto = "fat"
 codegen-units = 1
 strip = "symbols"
 opt-level = "s"
+
+# Argon2 takes seconds unoptimised, and the tests hash many passwords.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

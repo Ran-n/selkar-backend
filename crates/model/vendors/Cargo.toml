@@ -1,0 +1,25 @@
+# ------------------------------------------------------------------------------
+#+ Authors: 	Ran# <ran.hash@proton.me>
+#+ Created: 	2026/12/24 13:02:54.636112
+#+ Revised: 	2026/12/24 13:03:04.489849
+# ------------------------------------------------------------------------------
+
+[package]
+name = "selkar-backend-vendors"
+description = "Vendor profiles and their approval"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+selkar-backend-accounts.workspace = true
+selkar-backend-health.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+time.workspace = true

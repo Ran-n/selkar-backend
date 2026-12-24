@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:52.513019
-+ Revised: 	2026/12/24 12:21:52.513019
++ Revised: 	2026/12/24 13:03:01.344656
 */
 
 //! The router with its limits, and serving it until a stop signal.
@@ -23,6 +23,8 @@ pub const GRACE: Duration = Duration::from_secs(10);
 /// Every route, with the body limit and JSON answers for unknown paths and methods.
 pub fn router(state: AppState) -> Router {
     selkar_backend_api_health::routes()
+        .merge(selkar_backend_api_accounts::routes())
+        .merge(selkar_backend_api_vendors::routes())
         .fallback(|| async { ApiError::not_found() })
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
         .layer(DefaultBodyLimit::max(BODY_LIMIT))

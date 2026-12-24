@@ -1,15 +1,17 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:53.228029
-+ Revised: 	2026/12/24 12:21:53.228029
++ Revised: 	2026/12/24 13:03:01.627931
 */
 
 //! The health route, the answers for unknown requests, and the migrations.
 
+use std::sync::Arc;
+
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use http_body_util::BodyExt;
-use selkar_backend::server;
+use selkar_backend::{SystemClock, server};
 use selkar_backend_database::Database;
 use serde_json::Value;
 use sqlx::PgPool;
@@ -17,7 +19,7 @@ use tower::ServiceExt;
 
 async fn ask(database: Database, method: Method, path: &str) -> (StatusCode, Value) {
     let request = Request::builder().method(method).uri(path).body(Body::empty()).unwrap();
-    let answer = server::router(selkar_backend::state(database))
+    let answer = server::router(selkar_backend::state(database, Arc::new(SystemClock)).unwrap())
         .oneshot(request)
         .await
         .unwrap();

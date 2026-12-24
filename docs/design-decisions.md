@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.299075
-+ Revised: 	2026/12/24 12:21:57.299075
++ Revised: 	2026/12/24 13:03:06.065794
 -->
 
 # Design decisions
@@ -30,3 +30,23 @@ it, and the app tests against a copy. A shared crate would tie the releases of b
 
 The site passes `/api` on to this server. The sign-in cookie can then be `SameSite=Strict`, and no cross-origin rules
 are needed.
+
+## Emails are ASCII and lower case
+
+One address is one account however it is typed, and no two addresses look the same. Mail domains with other letters
+have an ASCII form.
+
+## Passwords
+
+Argon2id with OWASP's minimum, one at a time, because the server is small. An unknown email takes as long as a wrong
+password and gets the same answer. Ten wrong passwords for one email stop more tries for 15 minutes; the count is by
+email, not by address, so many computers can't share the guessing. It is kept in memory.
+
+## Session tokens
+
+32 random bytes, of which only the BLAKE3 hash is stored. They are random, so they need no slow hash. The web keeps its
+token in a cookie that scripts can't read.
+
+## An approved shop stays approved when it is edited
+
+Otherwise fixing a typo would hide it. An admin can suspend it.

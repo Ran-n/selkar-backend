@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:53.696706
-+ Revised: 	2026/12/24 12:21:53.696706
++ Revised: 	2026/12/24 13:03:02.171780
 */
 
 //! Starting and stopping: what goes wrong is told, and a stop ends the server.
@@ -13,18 +13,20 @@ use std::time::Duration;
 use axum::Router;
 use axum::routing::get;
 use selkar_backend::config::Config;
-use selkar_backend::server;
+use selkar_backend::{SystemClock, server};
 use sqlx::PgPool;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
+
+use crate::support::Service;
 
 #[sqlx::test(migrations = false)]
 async fn serving_answers_on_a_socket_until_stopped(pool: PgPool) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-    let router = server::router(selkar_backend::state(pool.into()));
+    let router = server::router(selkar_backend::state(pool.into(), Arc::new(SystemClock)).unwrap());
     let stop_asked = async move { stopped.await.unwrap() };
     let serving = tokio::spawn(server::serve(listener, router, stop_asked, server::GRACE));
 
@@ -55,10 +57,7 @@ async fn serving_does_not_start_without_a_usable_database() {
 
 #[sqlx::test(migrations = false)]
 async fn serving_migrates_first_and_ends_cleanly(pool: PgPool) {
-    let options = pool.connect_options();
-    let name = options.get_database().unwrap();
-    let server = std::env::var("DATABASE_URL").unwrap();
-    let url = format!("{}/{name}", server.rsplit_once('/').unwrap().0);
+    let url = url_of(&pool);
     let config = Config::read(|variable| match variable {
         "SELKAR_DATABASE_URL" => Some(url.clone()),
         "SELKAR_LISTEN" => Some("127.0.0.1:0".into()),
@@ -72,6 +71,45 @@ async fn serving_migrates_first_and_ends_cleanly(pool: PgPool) {
         .await
         .unwrap();
     assert!(applied >= 1);
+}
+
+/// The address of the test's own database.
+fn url_of(pool: &PgPool) -> String {
+    let options = pool.connect_options();
+    let server = std::env::var("DATABASE_URL").unwrap();
+    format!(
+        "{}/{}",
+        server.rsplit_once('/').unwrap().0,
+        options.get_database().unwrap()
+    )
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_program_makes_an_account_an_admin(pool: PgPool) {
+    let service = Service::new(pool.clone()).await;
+    service.sign_up("someone@example.org").await;
+    let url = url_of(&pool);
+    let variables = [("SELKAR_DATABASE_URL", url.as_str())];
+    assert!(
+        program(&["grant-admin", "Someone@example.org"], &variables)
+            .status
+            .success()
+    );
+    let is_admin: bool = sqlx::query_scalar("SELECT is_admin FROM account")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(is_admin);
+    assert_eq!(service.admin_actions().await, ["grant_admin"]);
+    for (arguments, reason) in [
+        (["grant-admin", "nobody@example.org"], "No account"),
+        (["grant-admin", "nonsense"], "email address"),
+        (["grant-everything", "x"], "usage"),
+    ] {
+        let output = program(&arguments, &variables);
+        assert!(!output.status.success());
+        assert!(String::from_utf8(output.stderr).unwrap().contains(reason));
+    }
 }
 
 fn program(arguments: &[&str], variables: &[(&str, &str)]) -> Output {

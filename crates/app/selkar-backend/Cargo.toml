@@ -1,7 +1,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/12/24 12:21:48.948736
-#+ Revised: 	2026/12/24 12:21:48.948736
+#+ Revised: 	2026/12/24 13:03:00.894100
 # ------------------------------------------------------------------------------
 
 [package]
@@ -19,17 +19,24 @@ autotests = false
 workspace = true
 
 [dependencies]
+selkar-backend-accounts.workspace = true
+selkar-backend-api-accounts.workspace = true
 selkar-backend-api-health.workspace = true
 selkar-backend-api-shared.workspace = true
+selkar-backend-api-vendors.workspace = true
 selkar-backend-database.workspace = true
+selkar-backend-passwords.workspace = true
 axum.workspace = true
 thiserror.workspace = true
+time.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
+argon2.workspace = true
 http-body-util.workspace = true
+proptest.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tower.workspace = true

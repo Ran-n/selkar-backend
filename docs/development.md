@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.801690
-+ Revised: 	2026/12/24 12:21:57.801690
++ Revised: 	2026/12/24 13:03:06.151988
 -->
 
 # Development guide
@@ -49,9 +49,14 @@ For `cargo test` alone, set `DATABASE_URL` to the same address: sqlx's test macr
 selkar-backend/
 ├── crates/
 │   ├── app/selkar-backend      settings, logging, wiring, serving
+│   ├── model/accounts          accounts, passwords, sessions
+│   ├── model/vendors           shops and their approval
 │   ├── model/health            what "working" means
 │   ├── api/shared              the state and the error answers every route uses
+│   ├── api/accounts            signing up, in and out; the admins' account search
+│   ├── api/vendors             shops, for owners and admins
 │   ├── api/health              GET /api/v1/health
+│   ├── platform/passwords      Argon2id and random tokens
 │   └── platform/database       PostgreSQL behind the model's traits
 ├── migrations/                 the schema, as numbered SQL
 ├── contract/                   the exact answer of each route, copied by the app
