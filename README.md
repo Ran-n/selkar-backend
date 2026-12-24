@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:46.055454
-+ Revised: 	2026/12/24 15:30:01.845650
++ Revised: 	2026/12/24 17:55:59.351625
 -->
 
 # Selkar backend
@@ -30,6 +30,7 @@ It listens on `127.0.0.1:8000`; <http://127.0.0.1:8000/api/v1/health> answers `{
 | --- | --- |
 | [API](docs/api.md) | Every route, its answers and its errors |
 | [Development guide](docs/development.md) | Settings, tests, layout |
+| [Deployment](docs/deployment.md) | Releases, setting up a server, backups, public names |
 | [Design decisions](docs/design-decisions.md) | Why it is built this way |
 | [Changelog](CHANGELOG.md) | What changed |
 

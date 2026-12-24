@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:53.228029
-+ Revised: 	2026/12/24 13:03:01.627931
++ Revised: 	2026/12/24 17:56:00.586320
 */
 
 //! The health route, the answers for unknown requests, and the migrations.
@@ -19,7 +19,7 @@ use tower::ServiceExt;
 
 async fn ask(database: Database, method: Method, path: &str) -> (StatusCode, Value) {
     let request = Request::builder().method(method).uri(path).body(Body::empty()).unwrap();
-    let answer = server::router(selkar_backend::state(database, Arc::new(SystemClock)).unwrap())
+    let answer = server::router(selkar_backend::state(database, Arc::new(SystemClock)).unwrap(), None)
         .oneshot(request)
         .await
         .unwrap();

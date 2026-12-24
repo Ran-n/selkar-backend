@@ -1,7 +1,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/12/24 12:21:43.368691
-#+ Revised: 	2026/12/24 12:21:43.368691
+#+ Revised: 	2026/12/24 17:55:58.417961
 # ------------------------------------------------------------------------------
 
 name: Checks
@@ -39,7 +39,10 @@ jobs:
       - name: Install the pinned toolchain and the tools
         run: |
           rustup show active-toolchain
+          sudo apt-get update && sudo apt-get install --yes minisign b3sum shellcheck
           cargo install cargo-llvm-cov --version 0.9.1 --locked
           cargo install cargo-audit --version 0.22.2 --locked
       - name: Checks
-        run: bash packaging/ci.sh
+        run: |
+          bash packaging/ci.sh
+          bash packaging/ci.sh scripts

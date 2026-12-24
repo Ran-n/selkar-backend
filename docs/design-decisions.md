@@ -1,12 +1,12 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.299075
-+ Revised: 	2026/12/24 16:39:05.717801
++ Revised: 	2026/12/24 17:56:02.460752
 -->
 
 # Design decisions
 
-[README](../README.md) · [API](api.md) · [Development guide](development.md) · **Design decisions**
+[README](../README.md) · [API](api.md) · [Development guide](development.md) · [Deployment](deployment.md) · **Design decisions**
 
 ## Layers are crates
 
@@ -71,9 +71,16 @@ none.
 
 ## One worker, inside the server
 
-A queue service would be one more thing to run for a few pushes a day. Two servers can run at once, as
-during an update: each push is taken by one of them. The worker sleeps until the next deadline or retry, and PostgreSQL's `NOTIFY` wakes it when a change brings something sooner. A failed push is tried again after
-longer and longer waits, and given up after a few tries or when it is old news.
+A queue service would be one more thing to run for a few pushes a day. Two servers can run at once, as during an update:
+each push is taken by one of them. The worker sleeps until the next deadline or retry, and PostgreSQL's `NOTIFY` wakes it
+when a change brings something sooner. A failed push is tried again after longer and longer waits, and given up after a
+few tries or when it is old news.
+
+## The server can serve the web app
+
+The page and its `/api` need one address, so that the sign-in cookie can be `SameSite=Strict`. A web server in front would
+be one more thing to run on a small computer, for a folder of files; `SELKAR_SITE_DIR` names the folder instead. Every
+answer from it says that the page loads and sends nothing elsewhere and can't be framed.
 
 ## A phone belongs to a sign-in
 

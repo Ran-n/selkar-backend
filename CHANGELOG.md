@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:44.043320
-+ Revised: 	2026/12/24 16:39:05.280963
++ Revised: 	2026/12/24 17:55:58.669241
 -->
 
 # Changelog
@@ -13,8 +13,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-24
+
 ### Added
 
+- Added serving the web app from the same address as the API, with `SELKAR_SITE_DIR`.
+- Added Linux binaries for each release, and scripts to deploy them and the web app, go back a release and back up the database.
 - Added a year-long sign-in for phones that get pushes, so units that take months to arrive are still announced.
 - Added listing preorders by several statuses at once, so priority accounts can find the ones that closed.
 - Added notifications about sign-ups, preorders and shops, with pushes to Android phones and a choice of which to get; a push names its entry,

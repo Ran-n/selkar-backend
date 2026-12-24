@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.892049
-+ Revised: 	2026/12/24 15:30:02.630323
++ Revised: 	2026/12/24 17:56:01.426939
 */
 
 //! The service on a scratch database with a clock the test moves, asked without a socket.
@@ -64,7 +64,7 @@ impl Service {
         let clock = Arc::new(TestClock(Mutex::new(
             OffsetDateTime::UNIX_EPOCH + Duration::days(20_000),
         )));
-        let router = server::router(selkar_backend::state(database, clock.clone()).unwrap());
+        let router = server::router(selkar_backend::state(database, clock.clone()).unwrap(), None);
         Self { pool, router, clock }
     }
 

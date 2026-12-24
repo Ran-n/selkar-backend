@@ -1,12 +1,13 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:49.547112
-+ Revised: 	2026/12/24 15:30:02.288104
++ Revised: 	2026/12/24 17:56:00.211351
 */
 
 //! The settings, from environment variables. A bad value stops the start with a sentence naming it.
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 /// The PostgreSQL URL.
 pub const DATABASE_URL: &str = "SELKAR_DATABASE_URL";
@@ -14,6 +15,8 @@ pub const DATABASE_URL: &str = "SELKAR_DATABASE_URL";
 pub const LISTEN: &str = "SELKAR_LISTEN";
 /// The path of the Firebase service account file; without it no pushes are sent.
 pub const FIREBASE: &str = "SELKAR_FIREBASE_CREDENTIALS";
+/// The folder of the built web app; without it only the API answers.
+pub const SITE: &str = "SELKAR_SITE_DIR";
 /// The tracing filter.
 pub const LOG: &str = "LOG_LEVEL";
 
@@ -30,6 +33,8 @@ pub struct Config {
     pub listen: SocketAddr,
     /// The path of the Firebase service account file.
     pub firebase: Option<String>,
+    /// The folder of the built web app.
+    pub site: Option<PathBuf>,
     /// The tracing filter.
     pub log: String,
 }
@@ -49,6 +54,7 @@ impl Config {
             database_url: or(DATABASE_URL, DEFAULT_DATABASE_URL),
             listen: listen.parse().map_err(|_| BadListen(listen))?,
             firebase: set(FIREBASE),
+            site: set(SITE).map(PathBuf::from),
             log: or(LOG, DEFAULT_LOG),
         })
     }
@@ -64,7 +70,8 @@ mod tests {
             let config = Config::read(|_| value.clone()).unwrap_or_else(|error| panic!("{error}"));
             assert_eq!(config.database_url, DEFAULT_DATABASE_URL);
             assert_eq!(config.listen.to_string(), DEFAULT_LISTEN);
-            assert_eq!((config.log.as_str(), config.firebase), (DEFAULT_LOG, None));
+            assert_eq!(config.log, DEFAULT_LOG);
+            assert_eq!((config.firebase, config.site), (None, None));
         }
     }
 

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:53.696706
-+ Revised: 	2026/12/24 13:03:02.171780
++ Revised: 	2026/12/24 17:56:01.002034
 */
 
 //! Starting and stopping: what goes wrong is told, and a stop ends the server.
@@ -26,7 +26,7 @@ async fn serving_answers_on_a_socket_until_stopped(pool: PgPool) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-    let router = server::router(selkar_backend::state(pool.into(), Arc::new(SystemClock)).unwrap());
+    let router = server::router(selkar_backend::state(pool.into(), Arc::new(SystemClock)).unwrap(), None);
     let stop_asked = async move { stopped.await.unwrap() };
     let serving = tokio::spawn(server::serve(listener, router, stop_asked, server::GRACE));
 

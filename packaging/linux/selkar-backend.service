@@ -1,0 +1,43 @@
+# ------------------------------------------------------------------------------
+#+ Authors: 	Ran# <ran.hash@proton.me>
+#+ Created: 	2026/12/23 15:20:03.117552
+#+ Revised: 	2026/12/24 17:56:04.571734
+# ------------------------------------------------------------------------------
+
+# The service. Installed by deploy.sh as /etc/systemd/system/selkar-backend.service.
+[Unit]
+Description=Selkar backend
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=selkar_backend
+Group=selkar_backend
+# SELKAR_* settings; readable only by root and this user (mode 0640, root:selkar_backend).
+EnvironmentFile=/etc/selkar-backend/env
+ExecStart=/opt/selkar-backend/current/selkar-backend
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+# A leak ends this service, never the neighbour.
+MemoryHigh=64M
+MemoryMax=96M
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The web app, when the settings name it (deploy-site.sh).
+ReadOnlyPaths=-/opt/selkar-site
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# Out to Firebase over either; the listen address decides who gets in.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

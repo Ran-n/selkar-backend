@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:50.135066
-+ Revised: 	2026/12/24 16:39:05.342509
++ Revised: 	2026/12/24 17:56:00.285345
 */
 
 //! The composition root: settings, logging, wiring the database into the routes, and running until
@@ -120,7 +120,13 @@ pub async fn run(config: Config, stop: impl Future<Output = ()> + Send + 'static
     tracing::info!(target: "selkar_backend", listen = %config.listen, version = env!("CARGO_PKG_VERSION"), "listening");
     let purge = tokio::spawn(purge_sessions(database.clone()));
     let worker = tokio::spawn(worker.run());
-    let served = server::serve(listener, server::router(state), stop, server::GRACE).await;
+    let served = server::serve(
+        listener,
+        server::router(state, config.site.as_deref()),
+        stop,
+        server::GRACE,
+    )
+    .await;
     purge.abort();
     worker.abort();
     database.close().await;

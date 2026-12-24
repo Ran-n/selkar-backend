@@ -1,13 +1,14 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:52.513019
-+ Revised: 	2026/12/24 15:30:02.411207
++ Revised: 	2026/12/24 17:56:00.451989
 */
 
 //! The router with its limits, and serving it until a stop signal.
 
 use std::future::Future;
 use std::net::SocketAddr;
+use std::path::Path;
 use std::time::Duration;
 
 use axum::Router;
@@ -20,16 +21,21 @@ pub const BODY_LIMIT: usize = 16 * 1024;
 /// After a stop signal, requests in flight get this long to finish.
 pub const GRACE: Duration = Duration::from_secs(10);
 
-/// Every route, with the body limit and JSON answers for unknown paths and methods.
-pub fn router(state: AppState) -> Router {
-    selkar_backend_api_health::routes()
+/// Every route, with the body limit and JSON answers for unknown paths and methods. The web app in `site`, if any, has
+/// every path outside `/api`.
+pub fn router(state: AppState, site: Option<&Path>) -> Router {
+    let routes = selkar_backend_api_health::routes()
         .merge(selkar_backend_api_accounts::routes())
         .merge(selkar_backend_api_vendors::routes())
         .merge(selkar_backend_api_preorders::routes())
         .merge(selkar_backend_api_reservations::routes())
         .merge(selkar_backend_api_notifications::routes())
-        .fallback(|| async { ApiError::not_found() })
-        .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
+        .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() });
+    let routes = match site {
+        Some(folder) => routes.fallback_service(selkar_backend_api_site::site(folder)),
+        None => routes.fallback(|| async { ApiError::not_found() }),
+    };
+    routes
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(axum::middleware::from_fn(renew_cookie))
         .with_state(state)

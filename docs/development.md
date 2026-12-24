@@ -1,12 +1,12 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.801690
-+ Revised: 	2026/12/24 15:30:03.257158
++ Revised: 	2026/12/24 17:56:02.668002
 -->
 
 # Development guide
 
-[README](../README.md) · [API](api.md) · **Development guide** · [Design decisions](design-decisions.md)
+[README](../README.md) · [API](api.md) · **Development guide** · [Deployment](deployment.md) · [Design decisions](design-decisions.md)
 
 ## Get it
 
@@ -24,6 +24,7 @@ Environment variables, listed with examples in `.env.example`.
 | `SELKAR_DATABASE_URL` | `postgres://localhost/selkar_dev` | The PostgreSQL database. The migrations run at start-up |
 | `SELKAR_LISTEN` | `127.0.0.1:8000` | Address and port |
 | `SELKAR_FIREBASE_CREDENTIALS` | | The path of a Firebase service account file. Without it nothing is pushed to phones |
+| `SELKAR_SITE_DIR` | | The folder of the built web app, served beside the API. Without it only the API answers |
 | `LOG_LEVEL` | `info` | A `tracing` filter, such as `debug` or `selkar_backend=debug` |
 
 ## Pushes to phones
@@ -77,13 +78,14 @@ selkar-backend/
 │   ├── api/reservations        sign-ups, for buyers and for the vendor
 │   ├── api/notifications       the list, the phone, and the kinds not to push
 │   ├── api/health              GET /api/v1/health
+│   ├── api/site                the built web app, on the same address
 │   ├── platform/passwords      Argon2id and random tokens
 │   ├── platform/push           Firebase Cloud Messaging
 │   └── platform/database       PostgreSQL behind the model's traits
 ├── migrations/                 the schema, as numbered SQL
 ├── contract/                   the exact answer of each route, copied by the app
 ├── docs/
-└── packaging/ci.sh             every check
+└── packaging/                  ci.sh, and what a server runs and is deployed with
 ```
 
 `crates/app/selkar-backend/tests/it/boundaries.rs` fails when a crate depends the wrong way.

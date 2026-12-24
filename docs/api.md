@@ -1,12 +1,12 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:56.535315
-+ Revised: 	2026/12/24 16:39:05.683305
++ Revised: 	2026/12/24 17:56:01.729123
 -->
 
 # API
 
-[README](../README.md) · **API** · [Development guide](development.md) · [Design decisions](design-decisions.md)
+[README](../README.md) · **API** · [Development guide](development.md) · [Deployment](deployment.md) · [Design decisions](design-decisions.md)
 
 Every route is under `/api/v1` and answers JSON. The files in `contract/` are the exact answers; the app tests against
 copies of them.
