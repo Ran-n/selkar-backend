@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.426362
-+ Revised: 	2026/12/24 14:17:56.658964
++ Revised: 	2026/12/24 14:35:53.511916
 */
 
 //! An error answer: a status, a stable code for programs and a sentence for people.
@@ -13,6 +13,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use selkar_backend_accounts::{CryptoError, InvalidIdentity, InvalidPassword, StoreError};
 use selkar_backend_preorders::InvalidTerms;
+use selkar_backend_reservations::ReservationError;
 use selkar_backend_vendors::InvalidProfile;
 use serde_json::json;
 
@@ -153,5 +154,20 @@ impl From<InvalidTerms> for ApiError {
             InvalidTerms::Quantity => "invalid_quantity",
         };
         Self::invalid(code, error.to_string())
+    }
+}
+
+impl From<ReservationError> for ApiError {
+    fn from(error: ReservationError) -> Self {
+        let code = match error {
+            ReservationError::Missing => return Self::not_found(),
+            ReservationError::Quantity { .. } => return Self::invalid("invalid_quantity", error.to_string()),
+            ReservationError::SignUpsClosed => "sign_ups_closed",
+            ReservationError::OnlyWhile(_) => "wrong_preorder_status",
+            ReservationError::Settled(_) => "reservation_settled",
+            ReservationError::PriorityInFull => "priority_in_full",
+            ReservationError::OverStock(_) => "over_stock",
+        };
+        Self::conflict(code, error.to_string())
     }
 }

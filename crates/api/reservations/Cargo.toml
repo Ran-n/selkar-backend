@@ -1,0 +1,29 @@
+# ------------------------------------------------------------------------------
+#+ Authors: 	Ran# <ran.hash@proton.me>
+#+ Created: 	2026/12/24 14:36:06.550401
+#+ Revised: 	2026/12/24 14:36:06.550401
+# ------------------------------------------------------------------------------
+
+[package]
+name = "selkar-backend-api-reservations"
+description = "The sign-up routes, for buyers and for vendors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+selkar-backend-accounts.workspace = true
+selkar-backend-api-shared.workspace = true
+selkar-backend-reservations.workspace = true
+selkar-backend-vendors.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+tracing.workspace = true

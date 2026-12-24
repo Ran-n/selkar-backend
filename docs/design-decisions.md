@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.299075
-+ Revised: 	2026/12/24 14:17:58.827835
++ Revised: 	2026/12/24 14:36:02.696208
 -->
 
 # Design decisions
@@ -66,6 +66,27 @@ one can see or use a preorder that is open past its time, and nothing depends on
 
 A delay after ordering is what buyers most want to know. The price and the deadline are settled once a preorder opens,
 because people sign up on those terms.
+
+## Changes to one preorder queue up
+
+Signing up, leaving, sharing out and moving a preorder all lock its row first. Two allocations at once can't both use
+the last unit, and nobody can sign up in the middle of one.
+
+## Priority can go over the stock
+
+The promise is that a priority account always gets its units. Taking them from a grant already made would break a promise
+to someone else, so the vendor gets more units instead. The rule holds for every vendor, and only an admin gives
+priority. A vendor can cancel a priority sign-up, for example when the buyer asks, but the account can sign up again at
+once.
+
+## A collected sign-up still counts
+
+A buyer has one live sign-up per preorder, and a collected one is live, or a priority account could sign up again and get
+more than the maximum per buyer.
+
+## Vendors don't see emails
+
+A vendor sees the display names of the people who sign up. An email would be personal data in many hands.
 
 ## An approved shop stays approved when it is edited
 

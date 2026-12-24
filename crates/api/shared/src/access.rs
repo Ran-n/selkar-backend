@@ -7,12 +7,13 @@
 //! Who may see and change a preorder.
 
 use selkar_backend_accounts::AccountId;
-use selkar_backend_api_shared::{ApiError, AppState};
 use selkar_backend_preorders::{Preorder, PreorderStatus};
 use selkar_backend_vendors::{Vendor, VendorStatus};
 
+use crate::{ApiError, AppState};
+
 /// The preorder if `viewer` may see it, and whether it is theirs; else 404.
-pub(crate) async fn visible(
+pub async fn visible(
     state: &AppState,
     id: i64,
     viewer: Option<AccountId>,
@@ -31,7 +32,7 @@ pub(crate) async fn visible(
 }
 
 /// Lets only its vendor go on, and only while approved.
-pub(crate) async fn changeable(state: &AppState, id: i64, account: AccountId) -> Result<(), ApiError> {
+pub async fn changeable(state: &AppState, id: i64, account: AccountId) -> Result<(), ApiError> {
     let (_, vendor, is_own) = visible(state, id, Some(account)).await?;
     if is_own {
         approved(&vendor)
@@ -41,7 +42,7 @@ pub(crate) async fn changeable(state: &AppState, id: i64, account: AccountId) ->
 }
 
 /// The account's shop, if it may publish.
-pub(crate) async fn publisher(state: &AppState, account: AccountId) -> Result<Vendor, ApiError> {
+pub async fn publisher(state: &AppState, account: AccountId) -> Result<Vendor, ApiError> {
     let vendor = state.vendors.vendor_of(account).await?.ok_or_else(not_approved)?;
     approved(&vendor).map(|()| vendor)
 }

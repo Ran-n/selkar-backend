@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "buyer_account": {
+        "display_name": "Uxía",
+        "id": 2
+      },
+      "created_at": "2024-10-04T00:00:00Z",
+      "granted_quantity": null,
+      "had_priority": false,
+      "id": 1,
+      "note": null,
+      "preorder": 1,
+      "requested_quantity": 4,
+      "status": "requested",
+      "updated_at": "2024-10-04T00:00:00Z"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+# ------------------------------------------------------------------------------
+#+ Authors: 	Ran# <ran.hash@proton.me>
+#+ Created: 	2026/12/24 14:36:08.965500
+#+ Revised: 	2026/12/24 14:36:08.965500
+# ------------------------------------------------------------------------------
+
+[package]
+name = "selkar-backend-reservations"
+description = "Sign-ups for a preorder, and how its units are shared out"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+selkar-backend-accounts.workspace = true
+selkar-backend-health.workspace = true
+selkar-backend-preorders.workspace = true
+selkar-backend-vendors.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

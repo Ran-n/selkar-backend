@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:44.043320
-+ Revised: 	2026/12/24 14:17:56.117613
++ Revised: 	2026/12/24 14:35:51.158068
 -->
 
 # Changelog
@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Added accounts, sign-in and vendor profiles, which an admin approves.
+- Added sign-ups, vendor allocation and priority accounts that always get their units.
 - Added preorders with statuses and history.
 - Added priority accounts, a type that only admins give.
 - Added limits on sign-in and sign-up tries, by email and by address.

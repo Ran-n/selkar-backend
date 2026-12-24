@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.956619
-+ Revised: 	2026/12/24 14:17:59.956619
++ Revised: 	2026/12/24 14:35:56.610894
 */
 
 //! Preorders: what a vendor announces, how it moves on, and who sees it.
@@ -76,6 +76,8 @@ pub enum MoveError {
     NotFrom(PreorderStatus),
     /// It can't open, because its sign-ups would have ended.
     DeadlinePassed,
+    /// It can't be ordered, because the vendor hasn't decided about every sign-up.
+    Undecided,
 }
 
 impl Preorder {
@@ -111,6 +113,8 @@ pub trait PreorderStore: Send + Sync {
     fn add_preorder(&self, vendor: i64, terms: Terms, now: OffsetDateTime) -> Later<'_, Result<Preorder, StoreError>>;
     /// The preorder with that number.
     fn preorder(&self, id: i64, now: OffsetDateTime) -> Later<'_, Result<Option<Preorder>, StoreError>>;
+    /// The preorders with those numbers, in any order.
+    fn preorders_numbered(&self, ids: Vec<i64>, now: OffsetDateTime) -> Later<'_, Result<Vec<Preorder>, StoreError>>;
     /// The preorders that match, newest first.
     fn preorders(&self, filter: Filter, now: OffsetDateTime) -> Later<'_, Result<Vec<Preorder>, StoreError>>;
     /// Changes the terms with [`Terms::edited`].

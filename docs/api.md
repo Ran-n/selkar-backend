@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:56.535315
-+ Revised: 	2026/12/24 14:17:58.765326
++ Revised: 	2026/12/24 14:36:01.602214
 -->
 
 # API
@@ -114,8 +114,53 @@ Every status before `fulfilled` can also become `cancelled`.
 | `POST /api/v1/preorders` | the fields above | 201, a `draft`. 403 `vendor_not_approved`. 422 `invalid_title`, `invalid_description`, `invalid_price`, `invalid_quantity` |
 | `GET /api/v1/preorders/{id}` | | 200. 404 when you may not see it |
 | `PATCH /api/v1/preorders/{id}` | the fields to change; `null` empties one | 200. 403 for others. 409 `not_editable` |
-| `POST /api/v1/preorders/{id}/status` | `status`, `note` (at most 500 characters, for the buyers) | 200. 403 for others. 409 `status_not_allowed`, naming the statuses that can follow; `deadline_passed` |
+| `POST /api/v1/preorders/{id}/status` | `status`, `note` (at most 500 characters, for the buyers) | 200. 403 for others. 409 `status_not_allowed`, naming the statuses that can follow; `deadline_passed`; `undecided` when ordering with sign-ups nobody decided about |
 | `GET /api/v1/preorders/{id}/history` | | 200 `{"data": [{"status", "note", "changed_at"}]}`, oldest first |
+
+## Sign-ups
+
+A sign-up: `{"id", "preorder", "buyer_account", "requested_quantity", "granted_quantity", "had_priority", "status",
+"note", "created_at", "updated_at"}`. `granted_quantity` is empty until the vendor decides. A buyer has one live sign-up
+per preorder.
+
+| Status | |
+| --- | --- |
+| `requested` | The vendor hasn't decided |
+| `granted`, `refused` | The buyer gets `granted_quantity` units, or none |
+| `collected` | The buyer has them |
+| `cancelled_by_buyer`, `declined_by_buyer`, `cancelled_by_vendor` | It is over; the buyer can sign up again if the preorder still allows it |
+
+### For buyers
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /api/v1/preorders/{id}/reservation` | | 200, your live sign-up. 404 without one |
+| `PUT /api/v1/preorders/{id}/reservation` | `quantity`, up to the preorder's `max_per_buyer` | 200, signed up or changed. 409 `sign_ups_closed`, `own_preorder`, `reservation_settled` once collected. 422 `invalid_quantity` |
+| `DELETE /api/v1/preorders/{id}/reservation` | | 200, cancelled. Only while the preorder is `open`, else 409 `wrong_preorder_status` |
+| `POST /api/v1/preorders/{id}/reservation/decline` | | 200, the grant declined. Only while it is `closed`, else 409 |
+| `GET /api/v1/me/reservations` | `after`, `limit`, `expand=preorder` in the query | 200 `{"data": [...]}`, newest first |
+
+### For the preorder's vendor
+
+Others get 403.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /api/v1/preorders/{id}/reservations` | `after`, `limit`, `expand=buyer_account` in the query | 200 `{"data": [...]}`, in the order they came. The buyer is `{"id", "display_name"}` |
+| `PUT /api/v1/preorders/{id}/allocation` | `{"grants": [{"reservation", "quantity"}]}` | 200 `{"data": [...]}`, the sign-ups that changed. 409 `over_stock` with the units left, `priority_in_full`, `wrong_preorder_status`. 422 `invalid_quantity` |
+| `POST /api/v1/preorders/{id}/reservations/bulk-status` | `reservations` (numbers), `status` (`collected` or `cancelled_by_vendor`), `note` | 200 `{"data": [...]}`. 409 `reservation_settled`, `wrong_preorder_status` |
+
+Both changes apply to every sign-up named, or to none.
+
+### Sharing out the units
+
+- It is done while the preorder is `closed`, in one go or several. 0 refuses a sign-up.
+- A grant can go up, never down. A refused sign-up can still be granted. Units a buyer declines can be granted again.
+- **Priority accounts** get all the units they ask for, before anyone else, whether the allocation names them or not.
+  They can also sign up, or ask for more, while the preorder is `closed`, `ordered` or `arrived`, and are granted at once.
+- When priority goes over the total, nobody loses a grant. The preorder's `over_stock_quantity` tells the vendor how
+  many more units to get.
+- What counts is the account's type when it signed up.
 
 ## Admins
 

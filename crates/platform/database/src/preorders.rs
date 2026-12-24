@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:18:00.193326
-+ Revised: 	2026/12/24 14:18:00.193326
++ Revised: 	2026/12/24 14:36:00.773273
 */
 
 //! Preorders in PostgreSQL. A change locks the preorder's row, so what it checks still holds when it writes.
@@ -11,9 +11,11 @@ use selkar_backend_health::Later;
 use selkar_backend_preorders::{
     Changed, Changes, EditError, Filter, Move, MoveError, Preorder, PreorderStatus, PreorderStore, StatusChange, Terms,
 };
+use selkar_backend_reservations::ReservationStatus;
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 
+use crate::reservations::{cancel_all, held};
 use crate::{Database, store_error};
 
 #[derive(sqlx::FromRow)]
@@ -165,6 +167,15 @@ impl PreorderStore for Database {
         })
     }
 
+    fn preorders_numbered(&self, ids: Vec<i64>, now: OffsetDateTime) -> Later<'_, Result<Vec<Preorder>, StoreError>> {
+        Box::pin(async move {
+            self.close_due(now).await?;
+            let query = sqlx::query_as::<_, PreorderRow>("SELECT * FROM preorder WHERE id = ANY($1)").bind(ids);
+            let rows = query.fetch_all(&self.pool).await.map_err(store_error)?;
+            rows.into_iter().map(TryInto::try_into).collect()
+        })
+    }
+
     fn preorders(&self, filter: Filter, now: OffsetDateTime) -> Later<'_, Result<Vec<Preorder>, StoreError>> {
         Box::pin(async move {
             self.close_due(now).await?;
@@ -217,6 +228,14 @@ impl PreorderStore for Database {
             };
             if let Err(error) = preorder.may(&step) {
                 return Ok(Changed::Refused(error));
+            }
+            let held = held(&mut change, id).await?;
+            let is_undecided = held.iter().any(|each| each.status == ReservationStatus::Requested);
+            if step.status == PreorderStatus::Ordered && is_undecided {
+                return Ok(Changed::Refused(MoveError::Undecided));
+            }
+            if step.status == PreorderStatus::Cancelled {
+                cancel_all(&mut change, id, (step.note.clone(), step.at)).await?;
             }
             let moved = write_status(&mut change, id, step).await?;
             change.commit().await.map_err(store_error)?;

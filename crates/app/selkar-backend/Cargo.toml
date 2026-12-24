@@ -1,7 +1,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/12/24 12:21:48.948736
-#+ Revised: 	2026/12/24 14:17:57.336951
+#+ Revised: 	2026/12/24 14:35:54.614571
 # ------------------------------------------------------------------------------
 
 [package]
@@ -22,6 +22,7 @@ workspace = true
 selkar-backend-accounts.workspace = true
 selkar-backend-api-accounts.workspace = true
 selkar-backend-api-health.workspace = true
+selkar-backend-api-reservations.workspace = true
 selkar-backend-api-shared.workspace = true
 selkar-backend-api-preorders.workspace = true
 selkar-backend-api-vendors.workspace = true

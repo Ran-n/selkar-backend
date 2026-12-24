@@ -1234,6 +1234,7 @@ dependencies = [
  "selkar-backend-api-accounts",
  "selkar-backend-api-health",
  "selkar-backend-api-preorders",
+ "selkar-backend-api-reservations",
  "selkar-backend-api-shared",
  "selkar-backend-api-vendors",
  "selkar-backend-database",
@@ -1297,6 +1298,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "selkar-backend-api-reservations"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "selkar-backend-accounts",
+ "selkar-backend-api-shared",
+ "selkar-backend-reservations",
+ "selkar-backend-vendors",
+ "serde",
+ "serde_json",
+ "time",
+ "tracing",
+]
+
+[[package]]
 name = "selkar-backend-api-shared"
 version = "0.1.0"
 dependencies = [
@@ -1304,6 +1320,7 @@ dependencies = [
  "selkar-backend-accounts",
  "selkar-backend-health",
  "selkar-backend-preorders",
+ "selkar-backend-reservations",
  "selkar-backend-vendors",
  "serde",
  "serde_json",
@@ -1332,6 +1349,7 @@ dependencies = [
  "selkar-backend-accounts",
  "selkar-backend-health",
  "selkar-backend-preorders",
+ "selkar-backend-reservations",
  "selkar-backend-vendors",
  "sqlx",
  "time",
@@ -1363,6 +1381,20 @@ dependencies = [
  "proptest",
  "selkar-backend-accounts",
  "selkar-backend-health",
+ "selkar-backend-vendors",
+ "serde",
+ "thiserror",
+ "time",
+]
+
+[[package]]
+name = "selkar-backend-reservations"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "selkar-backend-accounts",
+ "selkar-backend-health",
+ "selkar-backend-preorders",
  "selkar-backend-vendors",
  "serde",
  "thiserror",
