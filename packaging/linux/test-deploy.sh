@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/12/23 15:20:03.194527
-#+ Revised: 	2026/12/24 17:56:04.846809
+#+ Revised: 	2026/12/24 20:49:21.919372
 # ------------------------------------------------------------------------------
 
 # Tests deploy.sh in a scratch folder: an install, an upgrade, the same release again, a rollback on a
@@ -223,7 +223,8 @@ for version in 0.1.0 0.2.0 0.3.0; do
     sh "$here/deploy-site.sh" --on-server "$(site "$version")" >/dev/null
     [ "$(cat "$served/current/index.html")" = "$version" ] || fail "site $version isn't served"
 done
-[ -d "$served/releases/0.2.0" ] && [ ! -d "$served/releases/0.1.0" ] || fail "the sites kept aren't the last two"
+[ -d "$served/releases/0.2.0" ] || fail "the site before the last wasn't kept"
+[ ! -d "$served/releases/0.1.0" ] || fail "more than the last two sites were kept"
 if sh "$here/deploy-site.sh" --on-server "$(site 0.4.0 other)" 2>/dev/null; then
     fail "a site signed with another key was served"
 fi

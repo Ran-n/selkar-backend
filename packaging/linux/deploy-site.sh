@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/12/24 17:08:59.006898
-#+ Revised: 	2026/12/24 17:56:03.356634
+#+ Revised: 	2026/12/24 20:49:21.892489
 # ------------------------------------------------------------------------------
 
 # Puts a release of the web app on the server that also answers its /api (SELKAR_SITE_DIR=/opt/selkar-site/current).
@@ -70,7 +70,8 @@ usage="usage: deploy-site.sh --host <host> --zip <file> [--public-key <file>]"
 case "${1:-}" in
     --on-server) on_server "${2:?usage: deploy-site.sh --on-server <folder>}" ;;
     --host)
-        [ "$#" -ge 4 ] && [ "$3" = "--zip" ] || fail "$usage"
+        [ "$#" -ge 4 ] || fail "$usage"
+        [ "$3" = "--zip" ] || fail "$usage"
         key="$here/release-key.pub"
         [ "${5:-}" != "--public-key" ] || key=${6:?--public-key needs a file}
         remote "$2" "$4" "$key"

@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:44.043320
-+ Revised: 	2026/12/24 17:55:58.669241
++ Revised: 	2026/12/24 20:49:21.829936
 -->
 
 # Changelog
@@ -12,6 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.1.1] - 2026-12-24
+
+### Fixed
+
+- Fixed two lines of the deploy scripts that the release's own check refused, so 0.1.0 was tagged but never built.
 
 ## [0.1.0] - 2026-12-24
 
