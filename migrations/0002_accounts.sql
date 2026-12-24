@@ -40,8 +40,8 @@ CREATE TABLE vendor (
     created_at  timestamptz NOT NULL
 );
 
--- "Tenda" and "tenda" are the same shop to a buyer
-CREATE UNIQUE INDEX vendor_name ON vendor (lower(name));
+-- "Ñandú" and "ñandú" are the same shop to a buyer; the collation knows every letter, whatever the database's own does
+CREATE UNIQUE INDEX vendor_name ON vendor (lower(name COLLATE "und-x-icu"));
 CREATE INDEX vendor_by_status ON vendor (status, id);
 
 CREATE TABLE admin_action (

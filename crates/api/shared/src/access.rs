@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.257247
-+ Revised: 	2026/12/24 14:17:59.257247
++ Revised: 	2026/12/24 14:47:08.137600
 */
 
 //! Who may see and change a preorder.
@@ -23,11 +23,22 @@ pub async fn visible(
     let vendor = state.vendors.vendor(preorder.vendor).await?;
     let vendor = vendor.ok_or_else(ApiError::not_found)?;
     let is_own = viewer == Some(vendor.account);
-    let is_public = vendor.status == VendorStatus::Approved && preorder.status != PreorderStatus::Draft;
-    if is_own || is_public {
+    if is_own || (vendor.status == VendorStatus::Approved && was_opened(state, &preorder).await?) {
         Ok((preorder, vendor, is_own))
     } else {
         Err(ApiError::not_found())
+    }
+}
+
+/// Whether buyers have ever seen it. A draft that was cancelled is still nobody else's business.
+async fn was_opened(state: &AppState, preorder: &Preorder) -> Result<bool, ApiError> {
+    match preorder.status {
+        PreorderStatus::Draft => Ok(false),
+        PreorderStatus::Cancelled => {
+            let history = state.preorders.preorder_history(preorder.id, state.clock.now()).await?;
+            Ok(history.iter().any(|change| change.status == PreorderStatus::Open))
+        }
+        _ => Ok(true),
     }
 }
 

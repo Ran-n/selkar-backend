@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.376629
-+ Revised: 	2026/12/24 14:35:51.722514
++ Revised: 	2026/12/24 14:47:07.843739
 */
 
 //! Preorders: writing, editing and moving them for vendors; listing and reading them for everyone.
@@ -46,6 +46,8 @@ async fn add(
 struct Wanted {
     status: Option<PreorderStatus>,
     vendor: Option<i64>,
+    #[serde(default)]
+    search: String,
 }
 
 async fn list(
@@ -61,6 +63,7 @@ async fn list(
         viewer,
         status: wanted.status,
         vendor: wanted.vendor,
+        search: wanted.search.trim().replace('\0', ""),
         page: paging.page()?,
     };
     let preorders = state.preorders.preorders(filter, state.clock.now()).await?;

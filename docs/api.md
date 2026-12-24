@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:56.535315
-+ Revised: 	2026/12/24 14:36:01.602214
++ Revised: 	2026/12/24 14:47:11.447802
 -->
 
 # API
@@ -26,7 +26,7 @@ copies of them.
 | 403 | `forbidden` | It is someone else's, or only for admins |
 | 404 | `not_found` | The path or the thing doesn't exist, or isn't yours to see |
 | 405 | `method_not_allowed` | The path exists, but not with that method |
-| 413 | `too_large` | The body is over 16 KiB |
+| 413 | `too_large` | The body is over 16 KiB, or 1 MiB for the routes that change many sign-ups at once |
 | 415 | `not_json` | The body isn't `application/json` |
 | 429 | `too_many_attempts` | Too many sign-ins or sign-ups in 15 minutes |
 | 503 | `unavailable` | The database doesn't answer, or too many passwords are being checked |
@@ -73,15 +73,15 @@ number; with `?expand=account`, `GET /me/vendor` and the admins' list answer the
 
 ## Preorders
 
-Only an approved vendor writes and moves preorders. Others see them from `open` on, and only while the vendor is approved.
-A preorder has:
+Only an approved vendor writes and moves preorders. Others see them from `open` on, and only while the
+vendor is approved; a draft that was cancelled stays hidden. A preorder has:
 
 | Field | |
 | --- | --- |
 | `title`, `description` | 1–120 characters; at most 5000 |
 | `unit_price_cents`, `currency` | For information only. Both or neither; `currency` is an ISO 4217 code, and the price is in its smallest unit |
 | `total_quantity` | 1–1000000, or empty for as many as are asked for |
-| `max_per_buyer` | 1–1000000, 1 by default |
+| `max_per_buyer` | 1–1000000, 1 by default. It can't go below what someone has asked for |
 | `closes_at` | When sign-ups end, with its time zone; answered in UTC |
 | `expected_on` | A day such as `2027-03-01`, or empty |
 | `id`, `vendor`, `status`, `created_at`, `updated_at` | Set by the server. With `?expand=vendor`, `vendor` is the whole vendor |
@@ -110,8 +110,8 @@ Every status before `fulfilled` can also become `cancelled`.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /api/v1/preorders` | `status`, `vendor`, `after` (the last `id` seen), `limit` (1–100, 20 by default) and `expand` in the query | 200 `{"data": [...]}`, newest first |
-| `POST /api/v1/preorders` | the fields above | 201, a `draft`. 403 `vendor_not_approved`. 422 `invalid_title`, `invalid_description`, `invalid_price`, `invalid_quantity` |
+| `GET /api/v1/preorders` | `status`, `vendor`, `search` (in the title or the vendor's name), `after` (the last `id` seen), `limit` (1–100, 20 by default) and `expand` in the query | 200 `{"data": [...]}`, newest first |
+| `POST /api/v1/preorders` | the fields above | 201, a `draft`. 403 `vendor_not_approved`. 422 `invalid_title`, `invalid_description`, `invalid_price`, `invalid_quantity`, `invalid_date` (years 2000–2199) |
 | `GET /api/v1/preorders/{id}` | | 200. 404 when you may not see it |
 | `PATCH /api/v1/preorders/{id}` | the fields to change; `null` empties one | 200. 403 for others. 409 `not_editable` |
 | `POST /api/v1/preorders/{id}/status` | `status`, `note` (at most 500 characters, for the buyers) | 200. 403 for others. 409 `status_not_allowed`, naming the statuses that can follow; `deadline_passed`; `undecided` when ordering with sign-ups nobody decided about |

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:08.914285
-+ Revised: 	2026/12/24 14:36:08.914285
++ Revised: 	2026/12/24 14:47:09.464396
 */
 
 //! Sign-ups: who may sign up when, and how the units are shared out.
@@ -338,4 +338,58 @@ async fn a_big_allocation_fits_in_one_request(pool: PgPool) {
     shop.step("closed").await.expect(StatusCode::OK);
     let grants: Vec<_> = (100_000..102_000).map(|id| (id, 1)).collect();
     shop.allocate(&grants).await.refused(StatusCode::NOT_FOUND, "not_found");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_buyer_who_came_back_sees_the_preorder_on_every_row(pool: PgPool) {
+    let shop = Shop::new(pool, json!({})).await;
+    let (buyer, _) = shop.buyer("buyer", 1).await;
+    shop.ask("DELETE /reservation", &buyer, Value::Null)
+        .await
+        .expect(StatusCode::OK);
+    shop.sign_up(&buyer, 1).await.expect(StatusCode::OK);
+    let mine = shop
+        .service
+        .ask("GET /api/v1/me/reservations?expand=preorder", &buyer, Value::Null)
+        .await;
+    let mine = mine.expect(StatusCode::OK);
+    let titles: Vec<_> = mine["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|each| &each["preorder"]["title"])
+        .collect();
+    assert_eq!(titles, ["Caixa", "Caixa"]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_maximum_stays_above_what_somebody_asked_for(pool: PgPool) {
+    let shop = Shop::new(pool, json!({ "max_per_buyer": 5 })).await;
+    shop.buyer("buyer", 3).await;
+    let to = |most: i32| shop.ask("PATCH ", &shop.vendor, json!({ "max_per_buyer": most }));
+    to(2).await.refused(StatusCode::CONFLICT, "not_editable");
+    to(3).await.expect(StatusCode::OK);
+}
+
+#[sqlx::test(migrations = false)]
+async fn nothing_changes_once_a_preorder_is_over(pool: PgPool) {
+    let shop = Shop::new(pool, json!({})).await;
+    let (_, id) = shop.buyer("buyer", 1).await;
+    let late = shop.priority("late").await;
+    shop.step("closed").await.expect(StatusCode::OK);
+    shop.allocate(&[(id, 1)]).await.expect(StatusCode::OK);
+    for status in ["ordered", "arrived", "fulfilled"] {
+        shop.step(status).await.expect(StatusCode::OK);
+    }
+    let cancelled = shop.settle(&[id], "cancelled_by_vendor").await;
+    cancelled.refused(StatusCode::CONFLICT, "wrong_preorder_status");
+    let other = shop.service.open(&shop.vendor, json!({})).await;
+    let shop = Shop {
+        preorder: other,
+        ..shop
+    };
+    shop.step("cancelled").await.expect(StatusCode::OK);
+    shop.sign_up(&late, 1)
+        .await
+        .refused(StatusCode::CONFLICT, "sign_ups_closed");
 }

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:18:00.193326
-+ Revised: 	2026/12/24 14:36:00.773273
++ Revised: 	2026/12/24 14:47:11.214117
 */
 
 //! Preorders in PostgreSQL. A change locks the preorder's row, so what it checks still holds when it writes.
@@ -180,16 +180,22 @@ impl PreorderStore for Database {
         Box::pin(async move {
             self.close_due(now).await?;
             let sql = "SELECT preorder.* FROM preorder JOIN vendor ON vendor.id = preorder.vendor_id \
-                       WHERE (vendor.account_id = $1 OR (vendor.status = 'approved' AND preorder.status <> 'draft')) \
+                       WHERE (vendor.account_id = $1 OR (vendor.status = 'approved' AND EXISTS ( \
+                       SELECT 1 FROM preorder_status_change \
+                       WHERE preorder_id = preorder.id AND status = 'open'))) \
                        AND ($2::text IS NULL OR preorder.status = $2) \
                        AND ($3::bigint IS NULL OR preorder.vendor_id = $3) \
-                       AND ($4 = 0 OR preorder.id < $4) ORDER BY preorder.id DESC LIMIT $5";
+                       AND ($4 = 0 OR preorder.id < $4) \
+                       AND strpos(lower(concat(preorder.title, chr(10), vendor.name) COLLATE \"und-x-icu\"), \
+                       lower($6 COLLATE \"und-x-icu\")) > 0 \
+                       ORDER BY preorder.id DESC LIMIT $5";
             let rows: Vec<PreorderRow> = sqlx::query_as(sql)
                 .bind(filter.viewer.map(|account| account.0))
                 .bind(filter.status.map(PreorderStatus::as_str))
                 .bind(filter.vendor)
                 .bind(filter.page.after)
                 .bind(filter.page.limit)
+                .bind(filter.search)
                 .fetch_all(&self.pool)
                 .await
                 .map_err(store_error)?;
@@ -213,6 +219,11 @@ impl PreorderStore for Database {
                 Ok(terms) => terms,
                 Err(error) => return Ok(Changed::Refused(error)),
             };
+            let held = held(&mut change, id).await?;
+            let most = held.iter().map(|each| each.requested).max().unwrap_or(0);
+            if terms.max_per_buyer < preorder.terms.max_per_buyer.min(most) {
+                return Ok(Changed::Refused(EditError::BelowRequests(most)));
+            }
             let edited = write_terms(&mut change, id, terms, now).await?;
             change.commit().await.map_err(store_error)?;
             Ok(Changed::Done(edited))

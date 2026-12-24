@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:07.144969
-+ Revised: 	2026/12/24 14:36:07.144969
++ Revised: 	2026/12/24 14:47:07.976245
 */
 
 //! A sign-up in an answer, with its preorder or its buyer whole when they were asked for.
@@ -68,7 +68,7 @@ pub(crate) async fn with_preorders(
     reservations: Vec<Reservation>,
     expand: &Expand,
 ) -> Result<Vec<Shown>, ApiError> {
-    let mut preorders = HashMap::new();
+    let mut preorders: HashMap<i64, PreorderShown> = HashMap::new();
     if expand.wants("preorder") {
         let ids = reservations.iter().map(|each| each.preorder).collect();
         let found = state.preorders.preorders_numbered(ids, state.clock.now()).await?;
@@ -76,7 +76,7 @@ pub(crate) async fn with_preorders(
         preorders.extend(shown.into_iter().map(|preorder| (preorder.id(), preorder)));
     }
     let shown = reservations.into_iter().map(|each| {
-        let whole = preorders.remove(&each.preorder);
+        let whole = preorders.get(&each.preorder).cloned();
         let mut shown = Shown::from(each);
         if let Some(preorder) = whole {
             shown.preorder = Link::Whole(Box::new(preorder));

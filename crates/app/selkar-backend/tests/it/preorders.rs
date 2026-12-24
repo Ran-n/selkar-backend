@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.689124
-+ Revised: 	2026/12/24 14:17:59.689124
++ Revised: 	2026/12/24 14:47:09.124021
 */
 
 //! Preorders: who writes, sees and moves them, and what can change when.
@@ -301,4 +301,48 @@ async fn a_note_is_kept_in_the_history(pool: PgPool) {
         .ask(&route, &vendor, long)
         .await
         .refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid_note");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_cancelled_draft_stays_hidden_and_a_cancelled_preorder_does_not(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let vendor = service.vendor("A Tenda").await;
+    let draft = service.draft(&vendor, json!({})).await;
+    let opened = service.open(&vendor, json!({})).await;
+    for id in [draft, opened] {
+        step(&service, &vendor, (id, "cancelled")).await.expect(StatusCode::OK);
+    }
+    read(&service, "", draft)
+        .await
+        .refused(StatusCode::NOT_FOUND, "not_found");
+    read(&service, "", opened).await.expect(StatusCode::OK);
+    assert_eq!(listed(&service, "", "").await, [opened]);
+    assert_eq!(listed(&service, &vendor, "").await, [opened, draft]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_search_looks_in_titles_and_shop_names(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let vendor = service.vendor("Tenda").await;
+    sqlx::query("UPDATE vendor SET name = 'Xogos ÑU'")
+        .execute(&service.pool)
+        .await
+        .unwrap();
+    let one = service.open(&vendor, json!({ "title": "Caixa 100%_nova" })).await;
+    let two = service.open(&vendor, json!({ "title": "Outra" })).await;
+    assert_eq!(listed(&service, "", "?search=100%25_").await, [one]);
+    assert_eq!(listed(&service, "", "?search=OUTRA").await, [two]);
+    assert_eq!(listed(&service, "", "?search=%C3%B1u").await, [two, one]);
+    assert!(listed(&service, "", "?search=nada").await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn dates_no_answer_could_carry_are_refused(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let vendor = service.vendor("A Tenda").await;
+    for closes_at in ["0000-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"] {
+        let terms = Service::terms(json!({ "closes_at": closes_at }));
+        let reply = service.ask("POST /api/v1/preorders", &vendor, terms).await;
+        reply.refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid_date");
+    }
 }

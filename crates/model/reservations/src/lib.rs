@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:09.566131
-+ Revised: 	2026/12/24 14:36:09.566131
++ Revised: 	2026/12/24 14:47:10.290103
 */
 
 //! Sign-ups for a preorder: what a buyer may do and when, and how the vendor shares out the units.
@@ -67,6 +67,9 @@ pub enum ReservationError {
     /// The preorder must be in another status for this.
     #[error("This can only be done while the preorder is {}.", .0.as_str())]
     OnlyWhile(PreorderStatus),
+    /// The preorder is finished or cancelled.
+    #[error("This preorder is over.")]
+    Over,
     /// The sign-up's own status doesn't allow it.
     #[error("A sign-up that is {} can't change this way.", .0.as_str())]
     Settled(ReservationStatus),

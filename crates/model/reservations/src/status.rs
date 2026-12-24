@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:11.016070
-+ Revised: 	2026/12/24 14:36:11.016070
++ Revised: 	2026/12/24 14:47:10.379646
 */
 
 //! Where a sign-up stands, and what moves it.
@@ -109,6 +109,9 @@ impl Settle {
         if self.is_collected && preorder != PreorderStatus::Arrived {
             return Err(ReservationError::OnlyWhile(PreorderStatus::Arrived));
         }
+        if preorder.next().is_empty() {
+            return Err(ReservationError::Over);
+        }
         let is_possible = if self.is_collected {
             now == ReservationStatus::Granted
         } else {
@@ -147,6 +150,10 @@ mod tests {
             assert_eq!(collected.is_ok(), now == ReservationStatus::Granted, "{now:?}");
             let cancelled = settle(false).check(now, PreorderStatus::Ordered);
             assert_eq!(cancelled.is_ok(), now.is_open(), "{now:?}");
+        }
+        for preorder in [PreorderStatus::Fulfilled, PreorderStatus::Cancelled] {
+            let late = settle(false).check(ReservationStatus::Granted, preorder);
+            assert_eq!(late, Err(ReservationError::Over));
         }
         let early = settle(true).check(ReservationStatus::Granted, PreorderStatus::Ordered);
         assert_eq!(early, Err(ReservationError::OnlyWhile(PreorderStatus::Arrived)));

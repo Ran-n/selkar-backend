@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:18:00.093624
-+ Revised: 	2026/12/24 14:18:00.093624
++ Revised: 	2026/12/24 14:47:10.143242
 */
 
 //! What the vendor writes about a preorder, and what may still change in each status.
@@ -15,6 +15,8 @@ const TITLE_MAX: usize = 120;
 const DESCRIPTION_MAX: usize = 5000;
 const PRICE_MAX: i64 = 1_000_000_000;
 const QUANTITY_MAX: i32 = 1_000_000;
+/// Far enough for any preorder, and every one of them can be written in an answer.
+const YEARS: std::ops::Range<i32> = 2000..2200;
 
 time::serde::format_description!(day, Date, "[year]-[month]-[day]");
 
@@ -65,6 +67,9 @@ pub enum InvalidTerms {
     /// Not a possible number of units.
     #[error("A quantity is from 1 to 1000000.")]
     Quantity,
+    /// Not a day this century or the next.
+    #[error("A date is from the year 2000 to 2199.")]
+    Date,
 }
 
 impl Terms {
@@ -72,7 +77,12 @@ impl Terms {
     pub fn checked(mut self) -> Result<Self, InvalidTerms> {
         self.title = self.title.trim().to_owned();
         self.description = self.description.trim().to_owned();
-        self.closes_at = self.closes_at.to_offset(UtcOffset::UTC);
+        let deadline = self.closes_at.checked_to_offset(UtcOffset::UTC);
+        self.closes_at = deadline.ok_or(InvalidTerms::Date)?;
+        let mut days = [Some(self.closes_at.date()), self.expected_on].into_iter().flatten();
+        if days.any(|day| !YEARS.contains(&day.year())) {
+            return Err(InvalidTerms::Date);
+        }
         if !(1..=TITLE_MAX).contains(&self.title.chars().count()) || self.title.chars().any(char::is_control) {
             return Err(InvalidTerms::Title);
         }
@@ -141,6 +151,9 @@ pub enum EditError {
     /// Buyers count on the units there are.
     #[error("The total can only be raised once sign-ups are closed.")]
     Lowered,
+    /// Somebody has asked for more units than the new maximum.
+    #[error("Someone has already asked for {0} units.")]
+    BelowRequests(i32),
 }
 
 impl Terms {
@@ -241,6 +254,16 @@ mod tests {
         assert_eq!(
             with(|terms| terms.unit_price_cents = Some(-1)),
             Err(InvalidTerms::Price)
+        );
+        let ancient = |terms: &mut Terms| terms.closes_at = datetime!(0000-01-01 0:00 +1);
+        let endless = |terms: &mut Terms| terms.closes_at = datetime!(9999-12-31 23:59 -1);
+        assert_eq!(
+            (with(ancient), with(endless)),
+            (Err(InvalidTerms::Date), Err(InvalidTerms::Date))
+        );
+        assert_eq!(
+            with(|terms| terms.expected_on = Some(date!(1999 - 12 - 31))),
+            Err(InvalidTerms::Date)
         );
         assert_eq!(with(|terms| terms.max_per_buyer = 0), Err(InvalidTerms::Quantity));
         assert_eq!(

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.964476
-+ Revised: 	2026/12/24 14:03:06.664441
++ Revised: 	2026/12/24 14:47:09.785552
 */
 
 //! Applying as a vendor, being approved, and who sees what.
@@ -211,4 +211,16 @@ async fn an_account_in_the_record_cannot_be_deleted(pool: PgPool) {
     let delete = sqlx::query("DELETE FROM account WHERE email = $1").bind("admin@example.org");
     assert!(delete.execute(&service.pool).await.is_err());
     assert_eq!(service.admin_actions().await.len(), 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_name_in_other_letter_case_is_the_same_name(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let one = service.someone("one@example.org").await;
+    let two = service.someone("two@example.org").await;
+    apply(&service, &one, "Ñandú").await;
+    let taken = service
+        .ask("POST /api/v1/vendors", &two, json!({ "name": "ÑANDÚ" }))
+        .await;
+    taken.refused(StatusCode::CONFLICT, "name_taken");
 }

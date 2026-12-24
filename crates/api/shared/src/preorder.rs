@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.332890
-+ Revised: 	2026/12/24 14:17:59.332890
++ Revised: 	2026/12/24 14:47:08.477747
 */
 
 //! A preorder as its vendor sees it, and as others do.
@@ -16,7 +16,7 @@ use time::OffsetDateTime;
 use crate::{ApiError, AppState, Expand, PublicVendor};
 
 /// The vendor: a number, or the whole one when it was asked for.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(untagged)]
 enum Seller {
     Id(i64),
@@ -24,7 +24,7 @@ enum Seller {
 }
 
 /// What only the vendor is told.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct ForOwner {
     /// Units to get beyond the total, because priority accounts always get theirs.
     over_stock_quantity: i64,
@@ -33,7 +33,7 @@ struct ForOwner {
 }
 
 /// A preorder in an answer.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct PreorderShown {
     id: i64,
     vendor: Seller,

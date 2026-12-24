@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.956619
-+ Revised: 	2026/12/24 14:35:56.610894
++ Revised: 	2026/12/24 14:47:09.969099
 */
 
 //! Preorders: what a vendor announces, how it moves on, and who sees it.
@@ -94,7 +94,7 @@ impl Preorder {
 }
 
 /// Which preorders a list has. A draft and anything of a vendor who isn't approved are only for the owner.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Filter {
     /// Who asks.
     pub viewer: Option<AccountId>,
@@ -102,6 +102,8 @@ pub struct Filter {
     pub status: Option<PreorderStatus>,
     /// Only this vendor's.
     pub vendor: Option<i64>,
+    /// Only those with this in their title or their vendor's name; empty for all.
+    pub search: String,
     /// Which part of the list, newest first.
     pub page: Page,
 }
