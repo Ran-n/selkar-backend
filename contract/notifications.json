@@ -1,0 +1,27 @@
+{
+  "data": [
+    {
+      "created_at": "2024-10-04T00:00:00Z",
+      "id": 1,
+      "kind": "preorder_cancelled",
+      "preorder": {
+        "closes_at": "2024-10-11T00:00:00Z",
+        "created_at": "2024-10-04T00:00:00Z",
+        "currency": null,
+        "description": "Trinta e seis sobres",
+        "expected_on": null,
+        "granted_quantity": 0,
+        "id": 1,
+        "max_per_buyer": 1,
+        "requested_quantity": 0,
+        "status": "cancelled",
+        "title": "Caixa",
+        "total_quantity": null,
+        "unit_price_cents": null,
+        "updated_at": "2024-10-04T00:00:00Z",
+        "vendor": 1
+      },
+      "read_at": null
+    }
+  ]
+}

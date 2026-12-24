@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.801690
-+ Revised: 	2026/12/24 14:36:04.813238
++ Revised: 	2026/12/24 15:30:03.257158
 -->
 
 # Development guide
@@ -23,7 +23,17 @@ Environment variables, listed with examples in `.env.example`.
 | --- | --- | --- |
 | `SELKAR_DATABASE_URL` | `postgres://localhost/selkar_dev` | The PostgreSQL database. The migrations run at start-up |
 | `SELKAR_LISTEN` | `127.0.0.1:8000` | Address and port |
+| `SELKAR_FIREBASE_CREDENTIALS` | | The path of a Firebase service account file. Without it nothing is pushed to phones |
 | `LOG_LEVEL` | `info` | A `tracing` filter, such as `debug` or `selkar_backend=debug` |
+
+## Pushes to phones
+
+They go through Firebase Cloud Messaging, which is free. In the [Firebase console](https://console.firebase.google.com),
+make a project, then under **Project settings → Service accounts** press **Generate new private key**. Keep the file
+outside the repository, readable only by the server, and give its path in `SELKAR_FIREBASE_CREDENTIALS`. Whoever has the
+file can push to every phone.
+
+Without it the server says so once at start-up, and everything else works.
 
 ## Test
 
@@ -58,14 +68,17 @@ selkar-backend/
 │   ├── model/vendors           shops and their approval
 │   ├── model/preorders         terms, statuses, and what can change when
 │   ├── model/reservations      sign-ups, and how the units are shared out
+│   ├── model/notifications     what people are told, and when a push is tried again
 │   ├── model/health            what "working" means
 │   ├── api/shared              the state and the error answers every route uses
 │   ├── api/accounts            signing up, in and out; the admins' account search
 │   ├── api/vendors             shops, for owners and admins
 │   ├── api/preorders           preorders, for vendors and for everyone
 │   ├── api/reservations        sign-ups, for buyers and for the vendor
+│   ├── api/notifications       the list, the phone, and the kinds not to push
 │   ├── api/health              GET /api/v1/health
 │   ├── platform/passwords      Argon2id and random tokens
+│   ├── platform/push           Firebase Cloud Messaging
 │   └── platform/database       PostgreSQL behind the model's traits
 ├── migrations/                 the schema, as numbered SQL
 ├── contract/                   the exact answer of each route, copied by the app

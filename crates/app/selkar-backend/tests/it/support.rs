@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.892049
-+ Revised: 	2026/12/24 14:17:57.859217
++ Revised: 	2026/12/24 15:30:02.630323
 */
 
 //! The service on a scratch database with a clock the test moves, asked without a socket.
@@ -144,6 +144,21 @@ impl Service {
             .fetch_all(&self.pool)
             .await
             .unwrap()
+    }
+
+    /// The service's database and clock, for a worker beside it.
+    pub fn insides(&self) -> (Database, Arc<dyn Clock>) {
+        (Database::from(self.pool.clone()), self.clock.clone())
+    }
+
+    /// What the account with `token` was told, newest first.
+    pub async fn told(&self, token: &str) -> Vec<String> {
+        let list = self.ask("GET /api/v1/me/notifications", token, Value::Null).await;
+        let list = list.expect(StatusCode::OK);
+        let entries = list["data"].as_array().unwrap().iter();
+        entries
+            .map(|entry| entry["kind"].as_str().unwrap().to_owned())
+            .collect()
     }
 
     /// The token of a new account with an approved shop.

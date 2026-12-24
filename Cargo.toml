@@ -1,7 +1,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/12/24 12:21:45.638702
-#+ Revised: 	2026/12/24 14:35:51.501152
+#+ Revised: 	2026/12/24 15:30:01.751533
 # ------------------------------------------------------------------------------
 
 [workspace]
@@ -21,6 +21,8 @@ selkar-backend-accounts = { path = "crates/model/accounts" }
 selkar-backend-vendors = { path = "crates/model/vendors" }
 selkar-backend-preorders = { path = "crates/model/preorders" }
 selkar-backend-reservations = { path = "crates/model/reservations" }
+selkar-backend-notifications = { path = "crates/model/notifications" }
+selkar-backend-push = { path = "crates/platform/push" }
 selkar-backend-passwords = { path = "crates/platform/passwords" }
 selkar-backend-health = { path = "crates/model/health" }
 selkar-backend-api-shared = { path = "crates/api/shared" }
@@ -28,6 +30,7 @@ selkar-backend-api-accounts = { path = "crates/api/accounts" }
 selkar-backend-api-vendors = { path = "crates/api/vendors" }
 selkar-backend-api-preorders = { path = "crates/api/preorders" }
 selkar-backend-api-reservations = { path = "crates/api/reservations" }
+selkar-backend-api-notifications = { path = "crates/api/notifications" }
 selkar-backend-api-health = { path = "crates/api/health" }
 selkar-backend-database = { path = "crates/platform/database" }
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
@@ -36,6 +39,8 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 blake3 = { version = "1.8", default-features = false, features = ["std", "pure"] }
 data-encoding = "2.11"
 getrandom = "0.4"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+ring = "0.17"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "time"] }
@@ -47,6 +52,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "json", "env-filter", "std"] }
 http-body-util = "0.1"
 proptest = "1.12"
+wiremock = "0.6"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:54.835710
-+ Revised: 	2026/12/24 14:17:57.940509
++ Revised: 	2026/12/24 15:30:02.679425
 */
 
 //! Vendor profiles: what is valid, and who may move one between which statuses.
@@ -207,7 +207,7 @@ pub trait VendorStore: Send + Sync {
     /// The vendors in that status, oldest first, after the one numbered `after`.
     fn vendors(&self, status: VendorStatus, page: Page) -> Later<'_, Result<Vec<Vendor>, StoreError>>;
     /// Applies the changes and moves the status with [`VendorStatus::after_edit`].
-    fn edit_vendor(&self, id: i64, changes: Changes) -> Later<'_, Result<Vendor, StoreError>>;
+    fn edit_vendor(&self, id: i64, changes: Changes, now: OffsetDateTime) -> Later<'_, Result<Vendor, StoreError>>;
     /// Applies the decision if the status allows it, and records it.
     fn decide(&self, id: i64, decision: Decision) -> Later<'_, Result<Decided, StoreError>>;
 }

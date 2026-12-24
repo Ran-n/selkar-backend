@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:56.535315
-+ Revised: 	2026/12/24 14:47:11.447802
++ Revised: 	2026/12/24 15:30:03.139128
 -->
 
 # API
@@ -74,7 +74,8 @@ number; with `?expand=account`, `GET /me/vendor` and the admins' list answer the
 ## Preorders
 
 Only an approved vendor writes and moves preorders. Others see them from `open` on, and only while the
-vendor is approved; a draft that was cancelled stays hidden. A preorder has:
+vendor is approved; a draft that was cancelled stays hidden. Someone with a live sign-up keeps seeing the preorder when
+the vendor is suspended, so that they can leave it. A preorder has:
 
 | Field | |
 | --- | --- |
@@ -161,6 +162,35 @@ Both changes apply to every sign-up named, or to none.
 - When priority goes over the total, nobody loses a grant. The preorder's `over_stock_quantity` tells the vendor how
   many more units to get.
 - What counts is the account's type when it signed up.
+
+## Notifications
+
+What an account is told: `{"id", "kind", "preorder", "created_at", "read_at"}`. `preorder` is a number, or empty for the
+kinds about shops; `read_at` is empty until it is read. An entry is written together with the change it tells about, so
+there is never one without the other. A preorder's vendor isn't told what they did themselves.
+
+| Kind | Who is told | When |
+| --- | --- | --- |
+| `granted`, `granted_partly`, `refused` | The buyer | The vendor shared out units: all they asked for, some, or none |
+| `sign_up_cancelled` | The buyer | The vendor cancelled their sign-up |
+| `ordered`, `arrived` | Buyers with units | The preorder moved there |
+| `preorder_cancelled` | Buyers with a live sign-up | The vendor cancelled it |
+| `sign_ups_closed` | The vendor | The deadline passed |
+| `declined` | The vendor | A buyer declined their units |
+| `late_priority` | The vendor | A priority account signed up, or asked for more, after sign-ups closed |
+| `over_stock` | The vendor | Priority took the grants over the total |
+| `shop_approved`, `shop_rejected`, `shop_suspended` | The shop's owner | An admin decided |
+| `new_application` | Every admin | A shop waits for a decision |
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /api/v1/me/notifications` | `after`, `limit`, `expand=preorder` in the query | 200 `{"data": [...]}`, newest first |
+| `GET /api/v1/me/notifications/unread` | | 200 `{"count"}` |
+| `POST /api/v1/me/notifications/read` | `{"ids": [...]}`, or `{"through": id}` for that one and every older one | 204 |
+| `PUT /api/v1/me/push-device` | `token`, from Firebase | 204. This sign-in's pushes go to that phone, until it ends. 422 `invalid_token` |
+| `GET`, `PUT /api/v1/me/push-opt-outs` | `kinds`, the ones not to push | 200 `{"kinds"}`. The list still has them |
+
+A push carries only data: `kind`, and `preorder` and `title` when it is about one. The app writes the text.
 
 ## Admins
 

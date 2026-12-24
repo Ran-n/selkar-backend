@@ -1,17 +1,19 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:55.848061
-+ Revised: 	2026/12/24 14:17:58.718565
++ Revised: 	2026/12/24 15:30:03.077488
 */
 
 //! Vendors in PostgreSQL. A decision locks the vendor's row, so two admins can't decide at once.
 
 use selkar_backend_accounts::{AccountId, StoreError};
 use selkar_backend_health::Later;
+use selkar_backend_notifications::{Notice, NotificationKind};
 use selkar_backend_vendors::{Changes, Decided, Decision, Page, Profile, Vendor, VendorStatus, VendorStore};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 
+use crate::notifications::notify;
 use crate::{Database, store_error};
 
 #[derive(sqlx::FromRow)]
@@ -68,6 +70,38 @@ async fn record(change: &mut PgConnection, target: AccountId, decision: &Decisio
     .map_err(store_error)
 }
 
+/// Tells every admin that a shop waits for them.
+async fn tell_admins(change: &mut PgConnection, now: OffsetDateTime) -> Result<(), StoreError> {
+    let query = sqlx::query_scalar("SELECT id FROM account WHERE is_admin");
+    let admins: Vec<i64> = query.fetch_all(&mut *change).await.map_err(store_error)?;
+    let kind = NotificationKind::NewApplication;
+    let notices: Vec<_> = admins
+        .into_iter()
+        .map(|admin| Notice {
+            account: AccountId(admin),
+            kind,
+            preorder: None,
+        })
+        .collect();
+    notify(change, &notices, now).await
+}
+
+/// Tells the owner what was decided.
+async fn tell_owner(change: &mut PgConnection, owner: AccountId, decision: &Decision) -> Result<(), StoreError> {
+    let kind = match decision.status {
+        VendorStatus::Approved => NotificationKind::ShopApproved,
+        VendorStatus::Rejected => NotificationKind::ShopRejected,
+        VendorStatus::Suspended => NotificationKind::ShopSuspended,
+        VendorStatus::Pending => return Ok(()),
+    };
+    let notice = Notice {
+        account: owner,
+        kind,
+        preorder: None,
+    };
+    notify(change, &[notice], decision.at).await
+}
+
 impl VendorStore for Database {
     fn add_vendor(
         &self,
@@ -76,6 +110,7 @@ impl VendorStore for Database {
         now: OffsetDateTime,
     ) -> Later<'_, Result<Vendor, StoreError>> {
         Box::pin(async move {
+            let mut change = self.pool.begin().await.map_err(store_error)?;
             let sql = "INSERT INTO vendor (account_id, name, description, created_at) VALUES ($1, $2, $3, $4) \
                        RETURNING *";
             let row: VendorRow = sqlx::query_as(sql)
@@ -83,9 +118,11 @@ impl VendorStore for Database {
                 .bind(profile.name())
                 .bind(profile.description())
                 .bind(now)
-                .fetch_one(&self.pool)
+                .fetch_one(&mut *change)
                 .await
                 .map_err(store_error)?;
+            tell_admins(&mut change, now).await?;
+            change.commit().await.map_err(store_error)?;
             row.try_into()
         })
     }
@@ -128,7 +165,7 @@ impl VendorStore for Database {
         })
     }
 
-    fn edit_vendor(&self, id: i64, changes: Changes) -> Later<'_, Result<Vendor, StoreError>> {
+    fn edit_vendor(&self, id: i64, changes: Changes, now: OffsetDateTime) -> Later<'_, Result<Vendor, StoreError>> {
         Box::pin(async move {
             let mut change = self.pool.begin().await.map_err(store_error)?;
             let vendor = locked(&mut change, id).await?;
@@ -143,6 +180,9 @@ impl VendorStore for Database {
                 .fetch_one(&mut *change)
                 .await
                 .map_err(store_error)?;
+            if vendor.status != vendor.status.after_edit() {
+                tell_admins(&mut change, now).await?;
+            }
             change.commit().await.map_err(store_error)?;
             row.try_into()
         })
@@ -166,6 +206,7 @@ impl VendorStore for Database {
                 .await
                 .map_err(store_error)?;
             record(&mut change, vendor.account, &decision).await?;
+            tell_owner(&mut change, vendor.account, &decision).await?;
             change.commit().await.map_err(store_error)?;
             row.try_into().map(Decided::Done)
         })

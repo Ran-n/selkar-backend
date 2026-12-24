@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.689124
-+ Revised: 	2026/12/24 14:47:09.124021
++ Revised: 	2026/12/24 15:30:02.577212
 */
 
 //! Preorders: who writes, sees and moves them, and what can change when.
@@ -231,6 +231,10 @@ async fn a_suspended_vendor_is_hidden_and_cannot_publish(pool: PgPool) {
     nobody.refused(StatusCode::FORBIDDEN, "vendor_not_approved");
     let vendor = service.vendor("A Tenda").await;
     let id = service.open(&vendor, json!({})).await;
+    let holder = service.someone("holder@example.org").await;
+    let route = format!("PUT /api/v1/preorders/{id}/reservation");
+    let placed = service.ask(&route, &holder, json!({ "quantity": 1 })).await;
+    placed.expect(StatusCode::OK);
     sqlx::query("UPDATE vendor SET status = 'suspended'")
         .execute(&service.pool)
         .await
@@ -238,6 +242,7 @@ async fn a_suspended_vendor_is_hidden_and_cannot_publish(pool: PgPool) {
     read(&service, &buyer, id)
         .await
         .refused(StatusCode::NOT_FOUND, "not_found");
+    read(&service, &holder, id).await.expect(StatusCode::OK);
     assert!(listed(&service, &buyer, "").await.is_empty());
     read(&service, &vendor, id).await.expect(StatusCode::OK);
     let closing = step(&service, &vendor, (id, "closed")).await;

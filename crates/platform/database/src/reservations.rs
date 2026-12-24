@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:11.625378
-+ Revised: 	2026/12/24 14:36:11.625378
++ Revised: 	2026/12/24 15:30:02.991730
 */
 
 //! Sign-ups in PostgreSQL. Every change locks the preorder's row first, so changes to one preorder queue up.
@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use selkar_backend_accounts::{AccountId, AccountKind, StoreError};
 use selkar_backend_health::Later;
+use selkar_backend_notifications::{Notice, NotificationKind};
 use selkar_backend_preorders::{Preorder, PreorderStatus};
 use selkar_backend_reservations::{
     Grant, Leave, Outcome, Place, Reservation, ReservationError, ReservationStatus, ReservationStore, Settle, SignUp,
@@ -19,6 +20,7 @@ use selkar_backend_vendors::Page;
 use sqlx::{PgConnection, PgTransaction};
 use time::OffsetDateTime;
 
+use crate::notifications::notify;
 use crate::preorders::locked;
 use crate::{Database, store_error};
 
@@ -163,6 +165,57 @@ pub(crate) async fn cancel_all(
     end(change, ids, cancelled).await.map(|_| ())
 }
 
+/// Tells the preorder's vendor.
+async fn tell_vendor(
+    change: &mut PgConnection,
+    preorder: &Preorder,
+    (kinds, at): (Vec<NotificationKind>, OffsetDateTime),
+) -> Result<(), StoreError> {
+    let query = sqlx::query_scalar("SELECT account_id FROM vendor WHERE id = $1").bind(preorder.vendor);
+    let account = AccountId(query.fetch_one(&mut *change).await.map_err(store_error)?);
+    let preorder = Some(preorder.id);
+    let notices: Vec<_> = kinds
+        .into_iter()
+        .map(|kind| Notice {
+            account,
+            kind,
+            preorder,
+        })
+        .collect();
+    notify(change, &notices, at).await
+}
+
+/// Tells each buyer what became of their sign-up.
+async fn tell_buyers(change: &mut PgConnection, changed: &[Reservation], at: OffsetDateTime) -> Result<(), StoreError> {
+    let notice = |each: &Reservation| {
+        let kind = match each.status {
+            ReservationStatus::Granted if each.granted == Some(each.requested) => NotificationKind::Granted,
+            ReservationStatus::Granted => NotificationKind::GrantedPartly,
+            ReservationStatus::Refused => NotificationKind::Refused,
+            ReservationStatus::CancelledByVendor => NotificationKind::SignUpCancelled,
+            _ => return None,
+        };
+        Some(Notice {
+            account: each.buyer,
+            kind,
+            preorder: Some(each.preorder),
+        })
+    };
+    let notices: Vec<_> = changed.iter().filter_map(notice).collect();
+    notify(change, &notices, at).await
+}
+
+/// The units granted beyond the preorder's total.
+async fn over(change: &mut PgConnection, preorder: &Preorder) -> Result<i64, StoreError> {
+    let held = held(change, preorder.id).await?;
+    let granted = held.iter().filter_map(|each| each.granted).map(i64::from).sum();
+    Ok(Tally {
+        granted,
+        ..Tally::default()
+    }
+    .over(preorder.terms.total_quantity))
+}
+
 impl Database {
     /// A transaction with the preorder locked, if there is one.
     async fn holding(
@@ -195,7 +248,15 @@ impl ReservationStore for Database {
                 Ok(place) => place,
                 Err(error) => return Ok(Err(error)),
             };
+            let over_before = over(&mut change, &preorder).await?;
             let written = write(&mut change, sign_up, place).await?;
+            if place.granted.is_some() {
+                let mut kinds = vec![NotificationKind::LatePriority];
+                if over_before == 0 && over(&mut change, &preorder).await? > 0 {
+                    kinds.push(NotificationKind::OverStock);
+                }
+                tell_vendor(&mut change, &preorder, (kinds, sign_up.at)).await?;
+            }
             change.commit().await.map_err(store_error)?;
             Ok(Ok(written))
         })
@@ -218,6 +279,9 @@ impl ReservationStore for Database {
                 Leave::Decline => ReservationStatus::DeclinedByBuyer,
             };
             let ended = end(&mut change, vec![before.id], (status, None, at)).await?;
+            if how == Leave::Decline {
+                tell_vendor(&mut change, &preorder, (vec![NotificationKind::Declined], at)).await?;
+            }
             change.commit().await.map_err(store_error)?;
             Ok(ended.into_iter().next().ok_or(ReservationError::Missing))
         })
@@ -236,7 +300,12 @@ impl ReservationStore for Database {
                 Ok(grants) => grants,
                 Err(error) => return Ok(Err(error)),
             };
+            let over_before = over(&mut change, &preorder).await?;
             let changed = grant(&mut change, &grants, now).await?;
+            tell_buyers(&mut change, &changed, now).await?;
+            if over_before == 0 && over(&mut change, &preorder).await? > 0 {
+                tell_vendor(&mut change, &preorder, (vec![NotificationKind::OverStock], now)).await?;
+            }
             change.commit().await.map_err(store_error)?;
             Ok(Ok(changed))
         })
@@ -263,6 +332,7 @@ impl ReservationStore for Database {
             }
             let how = (settle.status(), settle.note, settle.at);
             let ended = end(&mut change, settle.reservations, how).await?;
+            tell_buyers(&mut change, &ended, settle.at).await?;
             change.commit().await.map_err(store_error)?;
             Ok(Ok(ended))
         })

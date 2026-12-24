@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.007897
-+ Revised: 	2026/12/24 14:17:57.140822
++ Revised: 	2026/12/24 15:30:02.113260
 */
 
 //! Vendor profiles: applying and editing for the owner, reading for everyone, deciding for admins.
@@ -97,6 +97,6 @@ async fn edit(
         return Err(ApiError::forbidden());
     }
     let changes = Changes::new(body.name.as_deref(), body.description.as_deref())?;
-    let edited = state.vendors.edit_vendor(id, changes).await;
+    let edited = state.vendors.edit_vendor(id, changes, state.clock.now()).await;
     Ok(Answer(edited.map_err(name_taken)?.into()))
 }

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.583099
-+ Revised: 	2026/12/24 14:35:54.341213
++ Revised: 	2026/12/24 15:30:02.049839
 */
 
 //! What every route shares: the state, who is asking, JSON bodies and the shape of an error answer.
@@ -31,6 +31,7 @@ use std::sync::Arc;
 
 use selkar_backend_accounts::{AccountStore, Clock, Crypto};
 use selkar_backend_health::HealthCheck;
+use selkar_backend_notifications::NotificationStore;
 use selkar_backend_preorders::PreorderStore;
 use selkar_backend_reservations::ReservationStore;
 use selkar_backend_vendors::VendorStore;
@@ -48,6 +49,8 @@ pub struct AppState {
     pub preorders: Arc<dyn PreorderStore>,
     /// Sign-ups for preorders.
     pub reservations: Arc<dyn ReservationStore>,
+    /// What people are told.
+    pub notifications: Arc<dyn NotificationStore>,
     /// Hashes passwords and makes tokens.
     pub crypto: Arc<dyn Crypto>,
     /// Tells the time.

@@ -1,20 +1,22 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:18:00.193326
-+ Revised: 	2026/12/24 14:47:11.214117
++ Revised: 	2026/12/24 15:30:02.916433
 */
 
 //! Preorders in PostgreSQL. A change locks the preorder's row, so what it checks still holds when it writes.
 
-use selkar_backend_accounts::StoreError;
+use selkar_backend_accounts::{AccountId, StoreError};
 use selkar_backend_health::Later;
+use selkar_backend_notifications::{Notice, NotificationKind};
 use selkar_backend_preorders::{
     Changed, Changes, EditError, Filter, Move, MoveError, Preorder, PreorderStatus, PreorderStore, StatusChange, Terms,
 };
-use selkar_backend_reservations::ReservationStatus;
+use selkar_backend_reservations::{Reservation, ReservationStatus};
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 
+use crate::notifications::{notify, wake};
 use crate::reservations::{cancel_all, held};
 use crate::{Database, store_error};
 
@@ -64,18 +66,60 @@ impl TryFrom<PreorderRow> for Preorder {
 }
 
 impl Database {
-    /// Closes the open preorders whose sign-ups have ended, as of their own deadline. Not part of any transaction, so no
-    /// other preorder stays locked by one; in order, so two at once can't wait for each other.
+    /// Closes the open preorders whose sign-ups have ended, as of their own deadline, and tells their vendors. In a
+    /// transaction of its own, so no other preorder stays locked by one; in order, so two at once can't wait for each
+    /// other.
     pub(crate) async fn close_due(&self, now: OffsetDateTime) -> Result<(), StoreError> {
+        // nearly always there are none, and this runs before every question about preorders
+        let sql = "SELECT EXISTS (SELECT 1 FROM preorder WHERE status = 'open' AND closes_at <= $1)";
+        let is_due: bool = sqlx::query_scalar(sql)
+            .bind(now)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(store_error)?;
+        if !is_due {
+            return Ok(());
+        }
+        let mut change = self.pool.begin().await.map_err(store_error)?;
         let sql = "WITH due AS (SELECT id FROM preorder WHERE status = 'open' AND closes_at <= $1 \
                    ORDER BY id FOR UPDATE), \
                    closed AS (UPDATE preorder SET status = 'closed', updated_at = closes_at \
-                   FROM due WHERE preorder.id = due.id RETURNING preorder.id, closes_at) \
-                   INSERT INTO preorder_status_change (preorder_id, status, changed_at) \
-                   SELECT id, 'closed', closes_at FROM closed";
-        let done = sqlx::query(sql).bind(now).execute(&self.pool).await;
-        done.map(|_| ()).map_err(store_error)
+                   FROM due WHERE preorder.id = due.id RETURNING preorder.id, vendor_id, closes_at), \
+                   recorded AS (INSERT INTO preorder_status_change (preorder_id, status, changed_at) \
+                   SELECT id, 'closed', closes_at FROM closed) \
+                   SELECT closed.id, account_id FROM closed JOIN vendor ON vendor.id = vendor_id";
+        let query = sqlx::query_as(sql).bind(now);
+        let closed: Vec<(i64, i64)> = query.fetch_all(&mut *change).await.map_err(store_error)?;
+        let notices: Vec<_> = closed
+            .into_iter()
+            .map(|(preorder, account)| Notice {
+                account: AccountId(account),
+                kind: NotificationKind::SignUpsClosed,
+                preorder: Some(preorder),
+            })
+            .collect();
+        notify(&mut change, &notices, now).await?;
+        change.commit().await.map_err(store_error)
     }
+}
+
+/// Tells the buyers that the preorder moved, when that matters to them.
+async fn tell_buyers(change: &mut PgConnection, held: &[Reservation], step: &Move) -> Result<(), StoreError> {
+    let (kind, is_told): (_, fn(ReservationStatus) -> bool) = match step.status {
+        PreorderStatus::Ordered => (NotificationKind::Ordered, |status| status == ReservationStatus::Granted),
+        PreorderStatus::Arrived => (NotificationKind::Arrived, |status| status == ReservationStatus::Granted),
+        PreorderStatus::Cancelled => (NotificationKind::PreorderCancelled, ReservationStatus::is_open),
+        _ => return Ok(()),
+    };
+    let told = held.iter().filter(|each| is_told(each.status));
+    let notices: Vec<_> = told
+        .map(|each| Notice {
+            account: each.buyer,
+            kind,
+            preorder: Some(each.preorder),
+        })
+        .collect();
+    notify(change, &notices, step.at).await
 }
 
 pub(crate) async fn locked(change: &mut PgConnection, id: i64) -> Result<Option<Preorder>, StoreError> {
@@ -245,10 +289,13 @@ impl PreorderStore for Database {
             if step.status == PreorderStatus::Ordered && is_undecided {
                 return Ok(Changed::Refused(MoveError::Undecided));
             }
+            tell_buyers(&mut change, &held, &step).await?;
             if step.status == PreorderStatus::Cancelled {
                 cancel_all(&mut change, id, (step.note.clone(), step.at)).await?;
             }
             let moved = write_status(&mut change, id, step).await?;
+            // an open one has a deadline the worker may not know of
+            wake(&mut change).await?;
             change.commit().await.map_err(store_error)?;
             Ok(Changed::Done(moved))
         })

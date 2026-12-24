@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:03:07.380916
-+ Revised: 	2026/12/24 14:35:55.713205
++ Revised: 	2026/12/24 15:30:02.480128
 */
 
 //! Each kind of answer is exactly the file in `contract/`, which the app tests against too. `SELKAR_WRITE_CONTRACT=1`
@@ -105,4 +105,30 @@ async fn sign_up_answers_are_the_ones_in_the_contract(pool: PgPool) {
     let route = format!("GET /api/v1/preorders/{id}/reservations?expand=buyer_account");
     let theirs = service.ask(&route, &vendor, Value::Null).await;
     matches("reservations-with-buyer.json", theirs.expect(StatusCode::OK));
+}
+
+#[sqlx::test(migrations = false)]
+async fn notification_answers_are_the_ones_in_the_contract(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let vendor = service.vendor("A Tenda").await;
+    let id = service.open(&vendor, json!({})).await;
+    let buyer = service.someone("buyer@example.org").await;
+    let wish = json!({ "quantity": 1 });
+    let placed = service
+        .ask(&format!("PUT /api/v1/preorders/{id}/reservation"), &buyer, wish)
+        .await;
+    placed.expect(StatusCode::OK);
+    let over = json!({ "status": "cancelled" });
+    let ended = service
+        .ask(&format!("POST /api/v1/preorders/{id}/status"), &vendor, over)
+        .await;
+    ended.expect(StatusCode::OK);
+    let list = service
+        .ask("GET /api/v1/me/notifications?expand=preorder", &buyer, Value::Null)
+        .await;
+    matches("notifications.json", list.expect(StatusCode::OK));
+    let unread = service
+        .ask("GET /api/v1/me/notifications/unread", &buyer, Value::Null)
+        .await;
+    matches("notifications-unread.json", unread.expect(StatusCode::OK));
 }

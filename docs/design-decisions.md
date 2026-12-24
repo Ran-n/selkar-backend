@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.299075
-+ Revised: 	2026/12/24 14:36:02.696208
++ Revised: 	2026/12/24 15:30:03.197560
 -->
 
 # Design decisions
@@ -59,8 +59,30 @@ days from when it was set and the server counts them from the last use.
 
 ## Preorders close when somebody looks
 
-Before each read or change, one statement closes the open preorders whose deadline has passed, dated at the deadline. No
-one can see or use a preorder that is open past its time, and nothing depends on a timer having run.
+Before each read or change, the open preorders whose deadline has passed are closed, dated at the deadline. No one can
+see or use a preorder that is open past its time, and nothing depends on a timer having run. The worker closes them too,
+so the vendor hears of it when nobody looks.
+
+## A notification is part of the change
+
+It is written in the same transaction, so a change that fails tells nobody, and one that succeeds never forgets to. The
+pushes wait in a table of their own: a phone that can't be reached never delays or undoes a change, and a restart loses
+none.
+
+## One worker, inside the server
+
+A queue service would be one more thing to run for a few pushes a day. The worker sleeps until the next deadline or
+retry, and PostgreSQL's `NOTIFY` wakes it when a change brings something sooner. A failed push is tried again after
+longer and longer waits, and given up after a few tries or when it is old news.
+
+## A phone belongs to a sign-in
+
+Signing out ends the phone's pushes without another request, and the next person on that phone never gets the last
+one's. That holds for a sign-in that ran out, too.
+
+## Pushes carry no text
+
+The app knows the person's language and the server doesn't.
 
 ## The expected day can change until the units arrive
 

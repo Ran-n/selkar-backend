@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:49.547112
-+ Revised: 	2026/12/24 12:21:49.547112
++ Revised: 	2026/12/24 15:30:02.288104
 */
 
 //! The settings, from environment variables. A bad value stops the start with a sentence naming it.
@@ -12,6 +12,8 @@ use std::net::SocketAddr;
 pub const DATABASE_URL: &str = "SELKAR_DATABASE_URL";
 /// The address and port to listen on.
 pub const LISTEN: &str = "SELKAR_LISTEN";
+/// The path of the Firebase service account file; without it no pushes are sent.
+pub const FIREBASE: &str = "SELKAR_FIREBASE_CREDENTIALS";
 /// The tracing filter.
 pub const LOG: &str = "LOG_LEVEL";
 
@@ -26,6 +28,8 @@ pub struct Config {
     pub database_url: String,
     /// The address and port to listen on.
     pub listen: SocketAddr,
+    /// The path of the Firebase service account file.
+    pub firebase: Option<String>,
     /// The tracing filter.
     pub log: String,
 }
@@ -38,15 +42,13 @@ pub struct BadListen(String);
 impl Config {
     /// Reads the settings through `variable`, which returns a variable's value if it is set.
     pub fn read(variable: impl Fn(&str) -> Option<String>) -> Result<Self, BadListen> {
-        let or = |name, default: &str| {
-            variable(name)
-                .filter(|value| !value.trim().is_empty())
-                .unwrap_or_else(|| default.into())
-        };
+        let set = |name| variable(name).filter(|value| !value.trim().is_empty());
+        let or = |name, default: &str| set(name).unwrap_or_else(|| default.into());
         let listen = or(LISTEN, DEFAULT_LISTEN);
         Ok(Self {
             database_url: or(DATABASE_URL, DEFAULT_DATABASE_URL),
             listen: listen.parse().map_err(|_| BadListen(listen))?,
+            firebase: set(FIREBASE),
             log: or(LOG, DEFAULT_LOG),
         })
     }
@@ -62,7 +64,7 @@ mod tests {
             let config = Config::read(|_| value.clone()).unwrap_or_else(|error| panic!("{error}"));
             assert_eq!(config.database_url, DEFAULT_DATABASE_URL);
             assert_eq!(config.listen.to_string(), DEFAULT_LISTEN);
-            assert_eq!(config.log, DEFAULT_LOG);
+            assert_eq!((config.log.as_str(), config.firebase), (DEFAULT_LOG, None));
         }
     }
 

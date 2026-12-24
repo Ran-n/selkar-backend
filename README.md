@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:46.055454
-+ Revised: 	2026/12/24 13:02:57.755796
++ Revised: 	2026/12/24 15:30:01.845650
 -->
 
 # Selkar backend
@@ -10,8 +10,7 @@ The server behind Selkar, where vendors publish preorders, buyers sign up for th
 arrives. The app is in [selkar-frontend](https://github.com/Ran-n/selkar-frontend).
 
 > [!NOTE]
-> At its very start: so far the server has accounts, sign-in and vendors that an admin approves.
-> Preorders and sign-ups come next.
+> It works, but nothing is released yet.
 
 ## Run from source
 
