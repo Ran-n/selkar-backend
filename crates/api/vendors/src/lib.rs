@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.007897
-+ Revised: 	2026/12/24 13:03:00.710658
++ Revised: 	2026/12/24 14:03:06.249673
 */
 
 //! Vendor profiles: applying and editing for the owner, reading for everyone, deciding for admins.
@@ -14,11 +14,11 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json as Answer, Router};
 use selkar_backend_accounts::StoreError;
-use selkar_backend_api_shared::{ApiError, AppState, CurrentAccount, Json, Path};
-use selkar_backend_vendors::{Profile, VendorStatus};
+use selkar_backend_api_shared::{ApiError, AppState, CurrentAccount, Json, Path, Query};
+use selkar_backend_vendors::{Changes, Profile, VendorStatus};
 use serde::Deserialize;
 
-use crate::answer::{OwnVendor, PublicVendor};
+use crate::answer::{Expand, OwnVendor, PublicVendor, shown};
 
 /// The routes of this crate.
 pub fn routes() -> Router<AppState> {
@@ -44,11 +44,12 @@ async fn apply(
 ) -> Result<(StatusCode, Answer<OwnVendor>), ApiError> {
     let profile = Profile::new(&body.name, &body.description)?;
     let owner = session.account.id;
-    if state.vendors.vendor_of(owner).await?.is_some() {
-        return Err(ApiError::conflict("already_vendor", "This account has a shop already."));
-    }
-    let added = state.vendors.add_vendor(owner, profile, state.clock.now()).await;
-    let vendor = added.map_err(name_taken)?;
+    let vendor = match state.vendors.add_vendor(owner, profile, state.clock.now()).await {
+        Err(StoreError::Taken) if state.vendors.vendor_of(owner).await?.is_some() => {
+            return Err(ApiError::conflict("already_vendor", "This account has a shop already."));
+        }
+        added => added.map_err(name_taken)?,
+    };
     tracing::info!(target: "selkar_backend::vendors", vendor = vendor.id, "vendor applied");
     Ok((StatusCode::CREATED, Answer(vendor.into())))
 }
@@ -72,11 +73,11 @@ async fn read(State(state): State<AppState>, Path(id): Path<i64>) -> Result<Answ
 async fn mine(
     State(state): State<AppState>,
     CurrentAccount(session): CurrentAccount,
+    Query(expand): Query<Expand>,
 ) -> Result<Answer<OwnVendor>, ApiError> {
     let vendor = state.vendors.vendor_of(session.account.id).await?;
-    vendor
-        .map(|vendor| Answer(vendor.into()))
-        .ok_or_else(ApiError::not_found)
+    let shown = shown(&state, vendor.into_iter().collect(), &expand).await?;
+    shown.into_iter().next().map(Answer).ok_or_else(ApiError::not_found)
 }
 
 #[derive(Deserialize)]
@@ -95,8 +96,7 @@ async fn edit(
     if vendor.account != session.account.id {
         return Err(ApiError::forbidden());
     }
-    let name = body.name.unwrap_or(vendor.name);
-    let description = body.description.unwrap_or(vendor.description);
-    let edited = state.vendors.edit_vendor(id, Profile::new(&name, &description)?).await;
+    let changes = Changes::new(body.name.as_deref(), body.description.as_deref())?;
+    let edited = state.vendors.edit_vendor(id, changes).await;
     Ok(Answer(edited.map_err(name_taken)?.into()))
 }

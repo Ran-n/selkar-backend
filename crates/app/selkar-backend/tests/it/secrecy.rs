@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.678340
-+ Revised: 	2026/12/24 13:03:02.018156
++ Revised: 	2026/12/24 14:03:06.465300
 */
 
 //! Nothing secret or personal reaches the log.
@@ -32,6 +32,9 @@ impl Write for Lines {
 
 #[sqlx::test(migrations = false)]
 async fn the_log_names_no_password_token_hash_or_email(pool: PgPool) {
+    // with a single subscriber alive, tracing asks the thread that meets a log line first, and another test's thread has
+    // none and switches the line off for everyone; with two it asks both
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
     let lines = Lines::default();
     let writer = lines.clone();
     let log = tracing_subscriber::fmt()

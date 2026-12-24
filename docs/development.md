@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.801690
-+ Revised: 	2026/12/24 13:03:06.151988
++ Revised: 	2026/12/24 14:03:07.098907
 -->
 
 # Development guide
@@ -42,6 +42,11 @@ pg_ctl -D /tmp/selkar-pg stop
 before every push to `main`. GitHub runs it for pull requests, or by hand with `gh workflow run ci.yml --ref <branch>`.
 
 For `cargo test` alone, set `DATABASE_URL` to the same address: sqlx's test macro reads that name.
+
+## Migrations
+
+A migration that has been released never changes again, not even its header or a comment: sqlx keeps each file's checksum
+and refuses to start when one differs. Correct a mistake with a new migration, and don't run `metadata -m` on old ones.
 
 ## Layout
 

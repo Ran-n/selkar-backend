@@ -1,0 +1,66 @@
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/12/24 14:03:07.380916
++ Revised: 	2026/12/24 14:03:07.380916
+*/
+
+//! Each kind of answer is exactly the file in `contract/`, which the app tests against too. `SELKAR_WRITE_CONTRACT=1`
+//! writes the files instead; look at the difference before committing it.
+
+use std::fs;
+use std::path::Path;
+
+use axum::http::StatusCode;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+use crate::support::{PASSWORD, Service};
+
+fn matches(name: &str, mut answer: Value) {
+    if let Some(token) = answer.get_mut("token") {
+        assert_eq!(token.as_str().unwrap().len(), 43);
+        *token = json!("<token>");
+    }
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../contract")
+        .join(name);
+    if std::env::var_os("SELKAR_WRITE_CONTRACT").is_some() {
+        fs::write(&file, format!("{answer:#}\n")).unwrap();
+    }
+    let golden: Value = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+    assert_eq!(answer, golden, "{name}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn account_answers_are_the_ones_in_the_contract(pool: PgPool) {
+    let service = Service::new(pool).await;
+    service.sign_up("owner@example.org").await.expect(StatusCode::CREATED);
+    let signed_in = service.sign_in("owner@example.org", PASSWORD).await;
+    let signed_in = signed_in.expect(StatusCode::CREATED);
+    let token = signed_in["token"].as_str().unwrap().to_owned();
+    matches("session.json", signed_in);
+    let me = service.ask("GET /api/v1/me", &token, Value::Null).await;
+    matches("account.json", me.expect(StatusCode::OK));
+    let refused = service.sign_in("owner@example.org", "wrong password").await;
+    matches("error.json", refused.expect(StatusCode::UNAUTHORIZED));
+}
+
+#[sqlx::test(migrations = false)]
+async fn vendor_answers_are_the_ones_in_the_contract(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let owner = service.someone("owner@example.org").await;
+    let shop = json!({ "name": "A Tenda", "description": "Cartas" });
+    let vendor = service.ask("POST /api/v1/vendors", &owner, shop).await;
+    matches("vendor.json", vendor.expect(StatusCode::CREATED));
+    let admin = service.admin().await;
+    let list = "GET /api/v1/admin/vendors?status=pending&expand=account";
+    let listed = service.ask(list, &admin, Value::Null).await;
+    matches("vendors-expanded.json", listed.expect(StatusCode::OK));
+    let approve = json!({ "status": "approved", "note": "Benvida" });
+    let decided = service
+        .ask("POST /api/v1/admin/vendors/1/status", &admin, approve)
+        .await;
+    decided.expect(StatusCode::OK);
+    let public = service.ask("GET /api/v1/vendors/1", "", Value::Null).await;
+    matches("vendor-public.json", public.expect(StatusCode::OK));
+}

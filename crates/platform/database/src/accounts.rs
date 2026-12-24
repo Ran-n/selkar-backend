@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:55.591126
-+ Revised: 	2026/12/24 13:03:04.943792
++ Revised: 	2026/12/24 14:03:06.859521
 */
 
 //! Accounts and sessions in PostgreSQL.
@@ -75,6 +75,19 @@ impl AccountStore for Database {
                 .await
                 .map_err(store_error)?;
             row.map(TryInto::try_into).transpose()
+        })
+    }
+
+    fn accounts(&self, ids: Vec<AccountId>) -> Later<'_, Result<Vec<Account>, StoreError>> {
+        Box::pin(async move {
+            let ids: Vec<i64> = ids.into_iter().map(|id| id.0).collect();
+            let sql = "SELECT id, email, display_name, kind, is_admin, created_at FROM account WHERE id = ANY($1)";
+            let rows: Vec<AccountRow> = sqlx::query_as(sql)
+                .bind(ids)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(store_error)?;
+            rows.into_iter().map(TryInto::try_into).collect()
         })
     }
 

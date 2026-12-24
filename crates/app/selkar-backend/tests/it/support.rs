@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.892049
-+ Revised: 	2026/12/24 13:03:03.002120
++ Revised: 	2026/12/24 14:03:06.607521
 */
 
 //! The service on a scratch database with a clock the test moves, asked without a socket.
@@ -103,6 +103,15 @@ impl Service {
     pub async fn sign_up(&self, email: &str) -> Reply {
         let body = json!({ "email": email, "display_name": "Uxía", "password": PASSWORD });
         self.ask("POST /api/v1/accounts", "", body).await
+    }
+
+    /// Tries to sign in from another address.
+    pub async fn sign_in_from(&self, address: &str, email: &str, password: &str) -> Reply {
+        let body = json!({ "email": email, "password": password }).to_string();
+        let request = Request::post("/api/v1/sessions")
+            .header("CF-Connecting-IP", address)
+            .header("Content-Type", "application/json");
+        self.send(request.body(Body::from(body)).unwrap()).await
     }
 
     pub async fn sign_in(&self, email: &str, password: &str) -> Reply {

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:52.513019
-+ Revised: 	2026/12/24 13:03:01.344656
++ Revised: 	2026/12/24 14:03:06.296322
 */
 
 //! The router with its limits, and serving it until a stop signal.
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-use selkar_backend_api_shared::{ApiError, AppState};
+use selkar_backend_api_shared::{ApiError, AppState, renew_cookie};
 use tokio::net::TcpListener;
 
 /// Bodies over this size answer 413.
@@ -28,6 +28,7 @@ pub fn router(state: AppState) -> Router {
         .fallback(|| async { ApiError::not_found() })
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(axum::middleware::from_fn(renew_cookie))
         .with_state(state)
 }
 

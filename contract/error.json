@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "wrong_credentials",
+    "message": "Email or password is wrong."
+  }
+}

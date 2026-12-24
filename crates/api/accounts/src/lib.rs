@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:51.733514
-+ Revised: 	2026/12/24 13:02:58.394083
++ Revised: 	2026/12/24 14:03:05.679797
 */
 
 //! Accounts and sessions: signing up, in and out, who is signed in, and the admins' account search.
@@ -14,7 +14,7 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, patch, post};
 use axum::{Json as Answer, Router};
 use selkar_backend_accounts::{Account, DisplayName, Email, NewAccount, Password, StoreError};
-use selkar_backend_api_shared::{ApiError, AppState, CurrentAccount, Json};
+use selkar_backend_api_shared::{ApiError, AppState, CurrentAccount, From, Json};
 use serde::Deserialize;
 
 /// The routes of this crate.
@@ -40,11 +40,16 @@ struct SignUp {
 
 async fn sign_up(
     State(state): State<AppState>,
+    From(place): From,
     Json(body): Json<SignUp>,
 ) -> Result<(StatusCode, Answer<Account>), ApiError> {
     let email = Email::parse(&body.email)?;
     let display_name = DisplayName::parse(&body.display_name)?;
-    let password_hash = state.crypto.hash_password(Password::new(body.password)?).await?;
+    let password = Password::new(body.password)?;
+    if !state.attempts.try_sign_up(place, state.clock.now()) {
+        return Err(ApiError::too_many_attempts());
+    }
+    let password_hash = state.crypto.hash_password(password).await?;
     let new = NewAccount {
         email,
         display_name,

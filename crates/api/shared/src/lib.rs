@@ -1,19 +1,23 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.583099
-+ Revised: 	2026/12/24 13:02:59.868923
++ Revised: 	2026/12/24 14:03:06.035604
 */
 
 //! What every route shares: the state, who is asking, JSON bodies and the shape of an error answer.
 
 mod attempts;
 mod auth;
+mod client;
+mod cookie;
 mod error;
 mod json;
 mod parts;
 
-pub use attempts::Attempts;
-pub use auth::{Admin, COOKIE, CurrentAccount};
+pub use attempts::{Attempts, Place};
+pub use auth::{Admin, CurrentAccount};
+pub use client::From;
+pub use cookie::{ended_cookie, renew_cookie, session_cookie};
 pub use error::ApiError;
 pub use json::Json;
 pub use parts::{Path, Query};
@@ -37,6 +41,6 @@ pub struct AppState {
     pub crypto: Arc<dyn Crypto>,
     /// Tells the time.
     pub clock: Arc<dyn Clock>,
-    /// Counts failed sign-ins.
+    /// Counts sign-ins and sign-ups.
     pub attempts: Arc<Attempts>,
 }

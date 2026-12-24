@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.426362
-+ Revised: 	2026/12/24 13:02:59.668794
++ Revised: 	2026/12/24 14:03:05.960191
 */
 
 //! An error answer: a status, a stable code for programs and a sentence for people.
@@ -65,6 +65,12 @@ impl ApiError {
     /// 422 for a value that can't be kept.
     pub fn invalid(code: &'static str, message: impl Into<Cow<'static, str>>) -> Self {
         Self::new(StatusCode::UNPROCESSABLE_ENTITY, code, message)
+    }
+
+    /// 429 after too many tries.
+    pub fn too_many_attempts() -> Self {
+        let message = "Too many tries. Try again in 15 minutes.";
+        Self::new(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts", message)
     }
 
     /// 503 while something the service needs doesn't answer.

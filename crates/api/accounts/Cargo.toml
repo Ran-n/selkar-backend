@@ -1,7 +1,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/12/24 13:02:51.585829
-#+ Revised: 	2026/12/24 13:02:57.992411
+#+ Revised: 	2026/12/24 14:03:05.625662
 # ------------------------------------------------------------------------------
 
 [package]
@@ -22,5 +22,4 @@ selkar-backend-accounts.workspace = true
 selkar-backend-api-shared.workspace = true
 axum.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 tracing.workspace = true

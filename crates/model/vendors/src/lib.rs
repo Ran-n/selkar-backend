@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:54.835710
-+ Revised: 	2026/12/24 13:03:04.637691
++ Revised: 	2026/12/24 14:03:06.797928
 */
 
 //! Vendor profiles: what is valid, and who may move one between which statuses.
@@ -117,6 +117,26 @@ impl Profile {
     }
 }
 
+/// What the owner changes; what is `None` stays.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Changes {
+    /// The new name.
+    pub name: Option<String>,
+    /// The new description.
+    pub description: Option<String>,
+}
+
+impl Changes {
+    /// Checks the texts there are, as [`Profile::new`] does.
+    pub fn new(name: Option<&str>, description: Option<&str>) -> Result<Self, InvalidProfile> {
+        let checked = Profile::new(name.unwrap_or("unchanged"), description.unwrap_or_default())?;
+        Ok(Self {
+            name: name.map(|_| checked.name),
+            description: description.map(|_| checked.description),
+        })
+    }
+}
+
 /// An admin's note: `None` when it is blank.
 pub fn note(text: Option<&str>) -> Result<Option<String>, InvalidProfile> {
     let text = text.map(str::trim).filter(|text| !text.is_empty());
@@ -184,8 +204,8 @@ pub trait VendorStore: Send + Sync {
     fn vendor_of(&self, owner: AccountId) -> Later<'_, Result<Option<Vendor>, StoreError>>;
     /// The vendors in that status, oldest first, after the one numbered `after`.
     fn vendors(&self, status: VendorStatus, page: Page) -> Later<'_, Result<Vec<Vendor>, StoreError>>;
-    /// Replaces the profile and moves the status with [`VendorStatus::after_edit`].
-    fn edit_vendor(&self, id: i64, profile: Profile) -> Later<'_, Result<Vendor, StoreError>>;
+    /// Applies the changes and moves the status with [`VendorStatus::after_edit`].
+    fn edit_vendor(&self, id: i64, changes: Changes) -> Later<'_, Result<Vendor, StoreError>>;
     /// Applies the decision if the status allows it, and records it.
     fn decide(&self, id: i64, decision: Decision) -> Later<'_, Result<Decided, StoreError>>;
 }

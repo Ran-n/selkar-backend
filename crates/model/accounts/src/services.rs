@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:54.399583
-+ Revised: 	2026/12/24 13:03:03.719015
++ Revised: 	2026/12/24 14:03:06.725882
 */
 
 //! What accounts need from the outside: a store, a hasher and a clock.
@@ -50,6 +50,8 @@ pub trait AccountStore: Send + Sync {
     fn add_account(&self, new: NewAccount, now: OffsetDateTime) -> Later<'_, Result<Account, StoreError>>;
     /// The account with that email.
     fn account_by_email(&self, email: Email) -> Later<'_, Result<Option<Account>, StoreError>>;
+    /// The accounts with those numbers, in any order.
+    fn accounts(&self, ids: Vec<AccountId>) -> Later<'_, Result<Vec<Account>, StoreError>>;
     /// The account's password hash.
     fn password_hash(&self, email: Email) -> Later<'_, Result<Option<(AccountId, String)>, StoreError>>;
     /// Replaces the password hash, when hashing got stronger.

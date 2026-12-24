@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.825698
-+ Revised: 	2026/12/24 13:03:02.366539
++ Revised: 	2026/12/24 14:03:06.547089
 */
 
 //! Signing in and out, on apps and on the web, and when a sign-in ends.
@@ -45,21 +45,36 @@ async fn a_wrong_password_and_an_unknown_email_look_the_same(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn many_wrong_passwords_stop_even_the_right_one_for_a_while(pool: PgPool) {
+async fn many_wrong_passwords_stop_their_sender_and_not_the_owner(pool: PgPool) {
     let service = Service::new(pool).await;
     service.sign_up(EMAIL).await.expect(StatusCode::CREATED);
+    let (stranger, owner) = ("203.0.113.1", "203.0.113.2");
     for _ in 0..10 {
-        service
-            .sign_in(EMAIL, "wrong password")
-            .await
-            .expect(StatusCode::UNAUTHORIZED);
+        let reply = service.sign_in_from(stranger, EMAIL, "wrong password").await;
+        reply.expect(StatusCode::UNAUTHORIZED);
     }
-    service
-        .sign_in(EMAIL, PASSWORD)
-        .await
-        .refused(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts");
+    let blocked = service.sign_in_from(stranger, EMAIL, PASSWORD).await;
+    blocked.refused(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts");
+    let reply = service.sign_in_from(owner, EMAIL, PASSWORD).await;
+    reply.expect(StatusCode::CREATED);
     service.wait(Duration::minutes(15));
-    service.sign_in(EMAIL, PASSWORD).await.expect(StatusCode::CREATED);
+    let reply = service.sign_in_from(stranger, EMAIL, PASSWORD).await;
+    reply.expect(StatusCode::CREATED);
+}
+
+#[sqlx::test(migrations = false)]
+async fn parallel_wrong_passwords_are_all_counted(pool: PgPool) {
+    let service = Service::new(pool).await;
+    service.sign_up(EMAIL).await.expect(StatusCode::CREATED);
+    for _ in 0..7 {
+        let reply = service.sign_in(EMAIL, "wrong password").await;
+        reply.expect(StatusCode::UNAUTHORIZED);
+    }
+    let one = || service.sign_in(EMAIL, "wrong password");
+    let replies = tokio::join!(one(), one(), one(), one(), one(), one());
+    let replies = [replies.0, replies.1, replies.2, replies.3, replies.4, replies.5];
+    let checked = replies.iter().filter(|reply| reply.status == StatusCode::UNAUTHORIZED);
+    assert_eq!(checked.count(), 3);
 }
 
 #[sqlx::test(migrations = false)]
@@ -109,7 +124,9 @@ async fn the_web_gets_a_cookie_its_scripts_cannot_read(pool: PgPool) {
     service.sign_up(EMAIL).await.expect(StatusCode::CREATED);
     let body = json!({ "email": EMAIL, "password": PASSWORD, "keep": "cookie" });
     let reply = service.ask("POST /api/v1/sessions", "", body).await;
-    assert_eq!((reply.status, &reply.body), (StatusCode::NO_CONTENT, &Value::Null));
+    assert_eq!(reply.status, StatusCode::CREATED);
+    assert_eq!(reply.body["account"]["email"], EMAIL);
+    assert!(reply.body.get("token").is_none());
     let cookie = reply.headers["set-cookie"].to_str().unwrap().to_owned();
     for part in [
         "__Host-selkar=",
@@ -121,22 +138,35 @@ async fn the_web_gets_a_cookie_its_scripts_cannot_read(pool: PgPool) {
     ] {
         assert!(cookie.contains(part), "{part}");
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_web_session_in_use_keeps_its_cookie_alive(pool: PgPool) {
+    let service = Service::new(pool).await;
+    service.sign_up(EMAIL).await.expect(StatusCode::CREATED);
+    let body = json!({ "email": EMAIL, "password": PASSWORD, "keep": "cookie" });
+    let reply = service.ask("POST /api/v1/sessions", "", body).await;
+    let cookie = reply.headers["set-cookie"].to_str().unwrap().to_owned();
     let pair = format!("other=1; {}", cookie.split(';').next().unwrap());
     let ask = |method: &str, path: &str| {
-        Request::builder()
-            .method(method)
-            .uri(path)
-            .header("Cookie", &pair)
-            .body(Body::empty())
-            .unwrap()
+        let request = Request::builder().method(method).uri(path).header("Cookie", &pair);
+        service.send(request.body(Body::empty()).unwrap())
     };
-    service.send(ask("GET", "/api/v1/me")).await.expect(StatusCode::OK);
-    let reply = service.send(ask("DELETE", "/api/v1/sessions/current")).await;
+    for _ in 0..3 {
+        service.wait(Duration::days(20));
+        let reply = ask("GET", "/api/v1/me").await;
+        assert_eq!(reply.headers["set-cookie"].to_str().unwrap(), cookie);
+        reply.expect(StatusCode::OK);
+    }
+    let reply = ask("DELETE", "/api/v1/sessions/current").await;
+    assert_eq!(reply.headers.get_all("set-cookie").iter().count(), 1);
     assert!(reply.headers["set-cookie"].to_str().unwrap().contains("Max-Age=0"));
-    service
-        .send(ask("GET", "/api/v1/me"))
-        .await
-        .expect(StatusCode::UNAUTHORIZED);
+    let reply = ask("GET", "/api/v1/me").await;
+    assert!(
+        !reply.headers.contains_key("set-cookie"),
+        "an ended session stays ended"
+    );
+    reply.expect(StatusCode::UNAUTHORIZED);
 }
 
 #[sqlx::test(migrations = false)]

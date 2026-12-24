@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.964476
-+ Revised: 	2026/12/24 13:03:03.225253
++ Revised: 	2026/12/24 14:03:06.664441
 */
 
 //! Applying as a vendor, being approved, and who sees what.
@@ -170,4 +170,45 @@ async fn admins_page_through_the_waiting_vendors(pool: PgPool) {
         .ask("GET /api/v1/admin/vendors?status=x", &admin, Value::Null)
         .await;
     nonsense.refused(StatusCode::BAD_REQUEST, "bad_request");
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_applications_at_once_make_one_shop(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let owner = service.someone("owner@example.org").await;
+    let one = service.ask("POST /api/v1/vendors", &owner, json!({ "name": "Unha" }));
+    let other = service.ask("POST /api/v1/vendors", &owner, json!({ "name": "Outra" }));
+    let (one, other) = tokio::join!(one, other);
+    let one_won = one.status == StatusCode::CREATED;
+    let (made, refused) = if one_won { (one, other) } else { (other, one) };
+    made.expect(StatusCode::CREATED);
+    refused.refused(StatusCode::CONFLICT, "already_vendor");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_owner_is_a_number_unless_the_account_is_asked_for(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let owner = service.someone("owner@example.org").await;
+    apply(&service, &owner, "A Tenda").await;
+    let plain = service.ask("GET /api/v1/me/vendor", &owner, Value::Null).await;
+    let whole = service
+        .ask("GET /api/v1/me/vendor?expand=account", &owner, Value::Null)
+        .await;
+    let (plain, whole) = (plain.expect(StatusCode::OK), whole.expect(StatusCode::OK));
+    assert!(plain["account"].is_number());
+    assert_eq!(whole["account"]["id"], plain["account"]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_account_in_the_record_cannot_be_deleted(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let admin = service.admin().await;
+    let owner = service.someone("owner@example.org").await;
+    let vendor = apply(&service, &owner, "A Tenda").await;
+    let route = format!("POST /api/v1/admin/vendors/{}/status", vendor["id"]);
+    let decided = service.ask(&route, &admin, json!({ "status": "approved" })).await;
+    decided.expect(StatusCode::OK);
+    let delete = sqlx::query("DELETE FROM account WHERE email = $1").bind("admin@example.org");
+    assert!(delete.execute(&service.pool).await.is_err());
+    assert_eq!(service.admin_actions().await.len(), 1);
 }

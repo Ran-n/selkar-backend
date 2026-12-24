@@ -46,10 +46,10 @@ CREATE INDEX vendor_by_status ON vendor (status, id);
 
 CREATE TABLE admin_action (
     id                bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    -- empty when it was done on the server itself
-    admin_account_id  bigint      NULL REFERENCES account (id) ON DELETE SET NULL,
+    -- empty when it was done on the server itself. An account named here can't be deleted, so the record stays whole
+    admin_account_id  bigint      NULL REFERENCES account (id) ON DELETE RESTRICT,
     action            text        NOT NULL,
-    target_account_id bigint      NOT NULL REFERENCES account (id) ON DELETE CASCADE,
+    target_account_id bigint      NOT NULL REFERENCES account (id) ON DELETE RESTRICT,
     note              text        NULL,
     created_at        timestamptz NOT NULL
 );

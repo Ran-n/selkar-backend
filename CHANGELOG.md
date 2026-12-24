@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:44.043320
-+ Revised: 	2026/12/24 13:02:57.324962
++ Revised: 	2026/12/24 14:03:05.578546
 -->
 
 # Changelog
@@ -17,4 +17,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Added accounts, sign-in and vendor profiles, which an admin approves.
 - Added priority accounts, a type that only admins give.
+- Added limits on sign-in and sign-up tries, by email and by address.
 - Added the project skeleton and the health check.

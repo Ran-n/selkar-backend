@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:51.803805
-+ Revised: 	2026/12/24 13:02:58.599986
++ Revised: 	2026/12/24 14:03:05.746755
 */
 
 //! Signing in and out. An app gets the token to keep; a web page asks for a cookie instead, which its
@@ -12,10 +12,9 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
 use axum::response::{IntoResponse, Response};
-use selkar_backend_accounts::{AccountId, Email, Password, SESSION_LIFETIME, Token};
-use selkar_backend_api_shared::{ApiError, AppState, COOKIE, CurrentAccount, Json};
-use serde::Deserialize;
-use serde_json::json;
+use selkar_backend_accounts::{Account, AccountId, Email, Password};
+use selkar_backend_api_shared::{ApiError, AppState, CurrentAccount, From, Json, ended_cookie, session_cookie};
+use serde::{Deserialize, Serialize};
 
 const LOG: &str = "selkar_backend::accounts";
 
@@ -38,47 +37,72 @@ pub(crate) struct SignIn {
     keep: Keep,
 }
 
-pub(crate) async fn sign_in(State(state): State<AppState>, Json(body): Json<SignIn>) -> Result<Response, ApiError> {
+/// Who signed in, and the token unless it went into a cookie.
+#[derive(Serialize)]
+struct SignedIn {
+    account: Account,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    token: Option<String>,
+}
+
+pub(crate) async fn sign_in(
+    State(state): State<AppState>,
+    From(place): From,
+    Json(body): Json<SignIn>,
+) -> Result<Response, ApiError> {
     let email = Email::parse(&body.email).map_err(|_| wrong())?;
-    let account = check_password(&state, email, body.password).await?;
+    if !state.attempts.try_sign_in(&email, place, state.clock.now()) {
+        return Err(ApiError::too_many_attempts());
+    }
+    let checked = check_password(&state, &email, body.password).await;
+    // only a wrong password counts against the person
+    if !matches!(checked, Ok(None)) {
+        state.attempts.take_back(&email, place);
+    }
+    let account = checked?.ok_or_else(wrong)?;
     let token = state.crypto.new_token()?;
     state
         .accounts
-        .add_session(account, token.hash(), state.clock.now())
+        .add_session(account.id, token.hash(), state.clock.now())
         .await?;
-    tracing::info!(target: LOG, account = account.0, "signed in");
-    Ok(match body.keep {
-        Keep::Token => (StatusCode::CREATED, Answer(json!({ "token": token.expose() }))).into_response(),
-        Keep::Cookie => (StatusCode::NO_CONTENT, [(SET_COOKIE, cookie(&token))]).into_response(),
-    })
+    tracing::info!(target: LOG, account = account.id.0, "signed in");
+    let (kept, cookie) = match body.keep {
+        Keep::Token => (Some(token.expose()), None),
+        Keep::Cookie => (None, Some([(SET_COOKIE, session_cookie(&token))])),
+    };
+    Ok((StatusCode::CREATED, cookie, Answer(SignedIn { account, token: kept })).into_response())
 }
 
-/// The account with that email and password. The answer and its time are the same for a wrong password
-/// and an unknown email.
-async fn check_password(state: &AppState, email: Email, password: String) -> Result<AccountId, ApiError> {
-    let now = state.clock.now();
-    if state.attempts.blocked(&email, now) {
-        let message = "Too many wrong passwords. Try again in 15 minutes.";
-        return Err(ApiError::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            "too_many_attempts",
-            message,
-        ));
-    }
+/// The account with that email and password. A wrong password and an unknown email take as long and answer the same.
+async fn check_password(state: &AppState, email: &Email, password: String) -> Result<Option<Account>, ApiError> {
     let known = state.accounts.password_hash(email.clone()).await?;
     let hash = known.as_ref().map(|(_, hash)| hash.clone());
-    let right = state.crypto.verify_password(password.clone(), hash).await?;
-    let Some((account, hash)) = known.filter(|_| right) else {
-        state.attempts.failed(email, now);
-        tracing::warn!(target: LOG, "a sign-in was refused");
-        return Err(wrong());
-    };
-    state.attempts.succeeded(&email);
-    if state.crypto.is_outdated(&hash) {
-        let stronger = state.crypto.hash_password(Password::new(password)?).await?;
-        state.accounts.set_password_hash(account, stronger).await?;
+    if !state.crypto.verify_password(password.clone(), hash).await? {
+        let account = known.map(|(id, _)| id.0);
+        tracing::warn!(target: LOG, account, "a sign-in was refused");
+        return Ok(None);
     }
-    Ok(account)
+    if let Some((id, _)) = known.filter(|(_, hash)| state.crypto.is_outdated(hash)) {
+        strengthen(state, id, password).await;
+    }
+    Ok(state.accounts.account_by_email(email.clone()).await?)
+}
+
+/// Hashes the password with today's settings. When that fails the old hash still works, so the person gets in and the
+/// next sign-in tries again.
+async fn strengthen(state: &AppState, account: AccountId, password: String) {
+    let Ok(password) = Password::new(password) else { return };
+    let done = match state.crypto.hash_password(password).await {
+        Ok(hash) => state
+            .accounts
+            .set_password_hash(account, hash)
+            .await
+            .map_err(|error| error.to_string()),
+        Err(error) => Err(error.to_string()),
+    };
+    if let Err(error) = done {
+        tracing::error!(target: LOG, account = account.0, error, "the password hash wasn't made stronger");
+    }
 }
 
 fn wrong() -> ApiError {
@@ -107,15 +131,6 @@ pub(crate) async fn sign_out_everywhere(
     Ok(signed_out())
 }
 
-fn cookie(token: &Token) -> String {
-    let seconds = SESSION_LIFETIME.whole_seconds();
-    format!(
-        "{COOKIE}={}; Path=/; Max-Age={seconds}; HttpOnly; Secure; SameSite=Strict",
-        token.expose()
-    )
-}
-
 fn signed_out() -> Response {
-    let gone = format!("{COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict");
-    (StatusCode::NO_CONTENT, [(SET_COOKIE, gone)]).into_response()
+    (StatusCode::NO_CONTENT, [(SET_COOKIE, ended_cookie())]).into_response()
 }

@@ -1,14 +1,14 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:55.848061
-+ Revised: 	2026/12/24 13:03:05.284048
++ Revised: 	2026/12/24 14:03:06.909219
 */
 
 //! Vendors in PostgreSQL. A decision locks the vendor's row, so two admins can't decide at once.
 
 use selkar_backend_accounts::{AccountId, StoreError};
 use selkar_backend_health::Later;
-use selkar_backend_vendors::{Decided, Decision, Page, Profile, Vendor, VendorStatus, VendorStore};
+use selkar_backend_vendors::{Changes, Decided, Decision, Page, Profile, Vendor, VendorStatus, VendorStore};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 
@@ -120,16 +120,17 @@ impl VendorStore for Database {
         })
     }
 
-    fn edit_vendor(&self, id: i64, profile: Profile) -> Later<'_, Result<Vendor, StoreError>> {
+    fn edit_vendor(&self, id: i64, changes: Changes) -> Later<'_, Result<Vendor, StoreError>> {
         Box::pin(async move {
             let mut change = self.pool.begin().await.map_err(store_error)?;
             let vendor = locked(&mut change, id).await?;
             let vendor = vendor.ok_or_else(|| StoreError::Failed(format!("vendor {id} is gone")))?;
-            let sql = "UPDATE vendor SET name = $2, description = $3, status = $4 WHERE id = $1 RETURNING *";
+            let sql = "UPDATE vendor SET name = COALESCE($2, name), description = COALESCE($3, description), status = $4 \
+                       WHERE id = $1 RETURNING *";
             let row: VendorRow = sqlx::query_as(sql)
                 .bind(id)
-                .bind(profile.name())
-                .bind(profile.description())
+                .bind(changes.name)
+                .bind(changes.description)
                 .bind(vendor.status.after_edit().as_str())
                 .fetch_one(&mut *change)
                 .await

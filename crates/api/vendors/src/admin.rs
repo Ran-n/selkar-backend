@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.819277
-+ Revised: 	2026/12/24 13:03:00.298537
++ Revised: 	2026/12/24 14:03:06.119224
 */
 
 //! What admins do with vendors: list them by status, and decide.
@@ -13,7 +13,7 @@ use selkar_backend_vendors::{Decided, Decision, Page, VendorStatus, note};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::answer::OwnVendor;
+use crate::answer::{Expand, OwnVendor, shown};
 
 const LIMIT_MAX: i64 = 100;
 
@@ -34,6 +34,7 @@ pub(crate) async fn list(
     Admin(_): Admin,
     State(state): State<AppState>,
     Query(wanted): Query<Wanted>,
+    Query(expand): Query<Expand>,
 ) -> Result<Answer<Value>, ApiError> {
     if !(1..=LIMIT_MAX).contains(&wanted.limit) {
         return Err(ApiError::invalid("invalid_limit", "A page has 1 to 100 entries."));
@@ -43,8 +44,7 @@ pub(crate) async fn list(
         limit: wanted.limit,
     };
     let vendors = state.vendors.vendors(wanted.status, page).await?;
-    let vendors: Vec<OwnVendor> = vendors.into_iter().map(Into::into).collect();
-    Ok(Answer(json!({ "data": vendors })))
+    Ok(Answer(json!({ "data": shown(&state, vendors, &expand).await? })))
 }
 
 #[derive(Deserialize)]

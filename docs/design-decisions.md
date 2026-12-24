@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.299075
-+ Revised: 	2026/12/24 13:03:06.065794
++ Revised: 	2026/12/24 14:03:07.031043
 -->
 
 # Design decisions
@@ -39,13 +39,23 @@ have an ASCII form.
 ## Passwords
 
 Argon2id with OWASP's minimum, one at a time, because the server is small. An unknown email takes as long as a wrong
-password and gets the same answer. Ten wrong passwords for one email stop more tries for 15 minutes; the count is by
-email, not by address, so many computers can't share the guessing. It is kept in memory.
+password and gets the same answer.
+
+## Limits on tries count by email and address together
+
+Counting wrong passwords by email alone would let a stranger lock anyone out; by address alone, many computers could
+share the guessing. So ten wrong passwords stop that address for that email, and a much higher limit covers the email
+from everywhere. A limit per address also covers new accounts, because hashing passwords is the most expensive thing the
+server does. A try is counted before the password is checked, so tries sent together can't slip past. Counts are in memory.
+
+The address is Cloudflare's `CF-Connecting-IP` header, so the server must only be reachable through the tunnel: anyone
+who reaches it directly can write that header themselves.
 
 ## Session tokens
 
 32 random bytes, of which only the BLAKE3 hash is stored. They are random, so they need no slow hash. The web keeps its
-token in a cookie that scripts can't read.
+token in a cookie that scripts can't read. The cookie is sent again with every answer, because a browser counts its 30
+days from when it was set and the server counts them from the last use.
 
 ## An approved shop stays approved when it is edited
 
