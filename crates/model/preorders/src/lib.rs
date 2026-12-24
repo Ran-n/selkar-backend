@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.956619
-+ Revised: 	2026/12/24 14:47:09.969099
++ Revised: 	2026/12/24 15:31:18.520627
 */
 
 //! Preorders: what a vendor announces, how it moves on, and who sees it.
@@ -98,8 +98,8 @@ impl Preorder {
 pub struct Filter {
     /// Who asks.
     pub viewer: Option<AccountId>,
-    /// Only those that stand there.
-    pub status: Option<PreorderStatus>,
+    /// Only those that stand at one of these; empty for all.
+    pub statuses: Vec<PreorderStatus>,
     /// Only this vendor's.
     pub vendor: Option<i64>,
     /// Only those with this in their title or their vendor's name; empty for all.

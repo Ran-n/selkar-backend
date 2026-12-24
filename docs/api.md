@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:56.535315
-+ Revised: 	2026/12/24 15:30:03.139128
++ Revised: 	2026/12/24 15:31:18.627669
 -->
 
 # API
@@ -111,7 +111,7 @@ Every status before `fulfilled` can also become `cancelled`.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /api/v1/preorders` | `status`, `vendor`, `search` (in the title or the vendor's name), `after` (the last `id` seen), `limit` (1–100, 20 by default) and `expand` in the query | 200 `{"data": [...]}`, newest first |
+| `GET /api/v1/preorders` | `status` (one, or several with commas between), `vendor`, `search` (in the title or the vendor's name), `after` (the last `id` seen), `limit` (1–100, 20 by default) and `expand` in the query | 200 `{"data": [...]}`, newest first |
 | `POST /api/v1/preorders` | the fields above | 201, a `draft`. 403 `vendor_not_approved`. 422 `invalid_title`, `invalid_description`, `invalid_price`, `invalid_quantity`, `invalid_date` (years 2000–2199) |
 | `GET /api/v1/preorders/{id}` | | 200. 404 when you may not see it |
 | `PATCH /api/v1/preorders/{id}` | the fields to change; `null` empties one | 200. 403 for others. 409 `not_editable` |

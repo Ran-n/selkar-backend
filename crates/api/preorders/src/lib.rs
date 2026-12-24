@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.376629
-+ Revised: 	2026/12/24 14:47:07.843739
++ Revised: 	2026/12/24 15:31:18.407444
 */
 
 //! Preorders: writing, editing and moving them for vendors; listing and reading them for everyone.
@@ -44,10 +44,16 @@ async fn add(
 
 #[derive(Deserialize)]
 struct Wanted {
-    status: Option<PreorderStatus>,
+    /// One or more, separated by commas.
+    status: Option<String>,
     vendor: Option<i64>,
     #[serde(default)]
     search: String,
+}
+
+fn statuses(names: &str) -> Result<Vec<PreorderStatus>, ApiError> {
+    let known = names.split(',').map(PreorderStatus::parse).collect::<Option<_>>();
+    known.ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, "bad_request", "There is no such status."))
 }
 
 async fn list(
@@ -61,7 +67,7 @@ async fn list(
     };
     let filter = Filter {
         viewer,
-        status: wanted.status,
+        statuses: wanted.status.as_deref().map(statuses).transpose()?.unwrap_or_default(),
         vendor: wanted.vendor,
         search: wanted.search.trim().replace('\0', ""),
         page: paging.page()?,

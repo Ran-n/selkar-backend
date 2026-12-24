@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.689124
-+ Revised: 	2026/12/24 15:30:02.577212
++ Revised: 	2026/12/24 15:31:18.462515
 */
 
 //! Preorders: who writes, sees and moves them, and what can change when.
@@ -265,6 +265,12 @@ async fn lists_go_newest_first_in_pages_and_by_filter(pool: PgPool) {
         [ids[0]]
     );
     assert_eq!(listed(&service, "", "?status=open").await, [ids[1], ids[0]]);
+    assert_eq!(listed(&service, "", "?status=ordered,closed").await, [ids[2]]);
+    assert_eq!(listed(&service, "", "?status=open,closed&limit=1").await, [ids[2]]);
+    let unknown = service
+        .ask("GET /api/v1/preorders?status=open,lost", "", Value::Null)
+        .await;
+    unknown.refused(StatusCode::BAD_REQUEST, "bad_request");
     let body = read(&service, "", ids[0]).await.expect(StatusCode::OK);
     let theirs = format!("?vendor={}&status=open", body["vendor"]);
     assert_eq!(listed(&service, "", &theirs).await, [ids[0]]);

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:18:00.193326
-+ Revised: 	2026/12/24 15:30:02.916433
++ Revised: 	2026/12/24 15:31:18.576482
 */
 
 //! Preorders in PostgreSQL. A change locks the preorder's row, so what it checks still holds when it writes.
@@ -227,15 +227,16 @@ impl PreorderStore for Database {
                        WHERE (vendor.account_id = $1 OR (vendor.status = 'approved' AND EXISTS ( \
                        SELECT 1 FROM preorder_status_change \
                        WHERE preorder_id = preorder.id AND status = 'open'))) \
-                       AND ($2::text IS NULL OR preorder.status = $2) \
+                       AND ($2::text[] = '{}' OR preorder.status = ANY($2)) \
                        AND ($3::bigint IS NULL OR preorder.vendor_id = $3) \
                        AND ($4 = 0 OR preorder.id < $4) \
                        AND strpos(lower(concat(preorder.title, chr(10), vendor.name) COLLATE \"und-x-icu\"), \
                        lower($6 COLLATE \"und-x-icu\")) > 0 \
                        ORDER BY preorder.id DESC LIMIT $5";
+            let statuses: Vec<_> = filter.statuses.into_iter().map(PreorderStatus::as_str).collect();
             let rows: Vec<PreorderRow> = sqlx::query_as(sql)
                 .bind(filter.viewer.map(|account| account.0))
-                .bind(filter.status.map(PreorderStatus::as_str))
+                .bind(statuses)
                 .bind(filter.vendor)
                 .bind(filter.page.after)
                 .bind(filter.page.limit)
