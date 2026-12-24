@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.299075
-+ Revised: 	2026/12/24 14:03:07.031043
++ Revised: 	2026/12/24 14:17:58.827835
 -->
 
 # Design decisions
@@ -56,6 +56,16 @@ who reaches it directly can write that header themselves.
 32 random bytes, of which only the BLAKE3 hash is stored. They are random, so they need no slow hash. The web keeps its
 token in a cookie that scripts can't read. The cookie is sent again with every answer, because a browser counts its 30
 days from when it was set and the server counts them from the last use.
+
+## Preorders close when somebody looks
+
+Before each read or change, one statement closes the open preorders whose deadline has passed, dated at the deadline. No
+one can see or use a preorder that is open past its time, and nothing depends on a timer having run.
+
+## The expected day can change until the units arrive
+
+A delay after ordering is what buyers most want to know. The price and the deadline are settled once a preorder opens,
+because people sign up on those terms.
 
 ## An approved shop stays approved when it is edited
 

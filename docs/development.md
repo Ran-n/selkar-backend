@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.801690
-+ Revised: 	2026/12/24 14:03:07.098907
++ Revised: 	2026/12/24 14:17:58.972720
 -->
 
 # Development guide
@@ -56,10 +56,12 @@ selkar-backend/
 │   ├── app/selkar-backend      settings, logging, wiring, serving
 │   ├── model/accounts          accounts, passwords, sessions
 │   ├── model/vendors           shops and their approval
+│   ├── model/preorders         terms, statuses, and what can change when
 │   ├── model/health            what "working" means
 │   ├── api/shared              the state and the error answers every route uses
 │   ├── api/accounts            signing up, in and out; the admins' account search
 │   ├── api/vendors             shops, for owners and admins
+│   ├── api/preorders           preorders, for vendors and for everyone
 │   ├── api/health              GET /api/v1/health
 │   ├── platform/passwords      Argon2id and random tokens
 │   └── platform/database       PostgreSQL behind the model's traits

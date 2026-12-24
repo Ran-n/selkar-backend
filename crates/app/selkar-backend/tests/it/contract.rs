@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:03:07.380916
-+ Revised: 	2026/12/24 14:03:07.380916
++ Revised: 	2026/12/24 14:17:57.616718
 */
 
 //! Each kind of answer is exactly the file in `contract/`, which the app tests against too. `SELKAR_WRITE_CONTRACT=1`
@@ -63,4 +63,26 @@ async fn vendor_answers_are_the_ones_in_the_contract(pool: PgPool) {
     decided.expect(StatusCode::OK);
     let public = service.ask("GET /api/v1/vendors/1", "", Value::Null).await;
     matches("vendor-public.json", public.expect(StatusCode::OK));
+}
+
+#[sqlx::test(migrations = false)]
+async fn preorder_answers_are_the_ones_in_the_contract(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let vendor = service.vendor("A Tenda").await;
+    let terms = json!({
+        "unit_price_cents": 12000, "currency": "EUR", "total_quantity": 40, "max_per_buyer": 4,
+        "expected_on": "2025-02-01"
+    });
+    let id = service.open(&vendor, terms).await;
+    let own = service
+        .ask(&format!("GET /api/v1/preorders/{id}"), &vendor, Value::Null)
+        .await;
+    matches("preorder-own.json", own.expect(StatusCode::OK));
+    let list = service
+        .ask("GET /api/v1/preorders?expand=vendor", "", Value::Null)
+        .await;
+    matches("preorders-expanded.json", list.expect(StatusCode::OK));
+    let route = format!("GET /api/v1/preorders/{id}/history");
+    let history = service.ask(&route, "", Value::Null).await;
+    matches("preorder-history.json", history.expect(StatusCode::OK));
 }

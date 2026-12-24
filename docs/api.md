@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:56.535315
-+ Revised: 	2026/12/24 14:03:06.959202
++ Revised: 	2026/12/24 14:17:58.765326
 -->
 
 # API
@@ -70,6 +70,52 @@ number; with `?expand=account`, `GET /me/vendor` and the admins' list answer the
 | `GET /api/v1/me/vendor` | | 200, your shop. 404 without one |
 | `GET /api/v1/vendors/{id}` | | 200, an approved shop |
 | `PATCH /api/v1/vendors/{id}` | `name`, `description`, either or both | 200. Editing a rejected shop applies again. 403 for others |
+
+## Preorders
+
+Only an approved vendor writes and moves preorders. Others see them from `open` on, and only while the vendor is approved.
+A preorder has:
+
+| Field | |
+| --- | --- |
+| `title`, `description` | 1–120 characters; at most 5000 |
+| `unit_price_cents`, `currency` | For information only. Both or neither; `currency` is an ISO 4217 code, and the price is in its smallest unit |
+| `total_quantity` | 1–1000000, or empty for as many as are asked for |
+| `max_per_buyer` | 1–1000000, 1 by default |
+| `closes_at` | When sign-ups end, with its time zone; answered in UTC |
+| `expected_on` | A day such as `2027-03-01`, or empty |
+| `id`, `vendor`, `status`, `created_at`, `updated_at` | Set by the server. With `?expand=vendor`, `vendor` is the whole vendor |
+| `requested_quantity`, `granted_quantity` | How many units buyers have asked for and been given |
+| `over_stock_quantity`, `next_statuses` | Only for its vendor: units to get beyond the total, and where it can go from here |
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> open
+    open --> closed: by the vendor, or at closes_at
+    closed --> ordered
+    ordered --> arrived
+    arrived --> fulfilled
+    fulfilled --> [*]
+```
+
+Every status before `fulfilled` can also become `cancelled`.
+
+| Status | What can still change |
+| --- | --- |
+| `draft` | Everything |
+| `open` | `title`, `description`, `expected_on`, `total_quantity`, `max_per_buyer` |
+| `closed`, `ordered` | `expected_on`; `total_quantity`, but only up |
+| `arrived` | `total_quantity`, but only up |
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /api/v1/preorders` | `status`, `vendor`, `after` (the last `id` seen), `limit` (1–100, 20 by default) and `expand` in the query | 200 `{"data": [...]}`, newest first |
+| `POST /api/v1/preorders` | the fields above | 201, a `draft`. 403 `vendor_not_approved`. 422 `invalid_title`, `invalid_description`, `invalid_price`, `invalid_quantity` |
+| `GET /api/v1/preorders/{id}` | | 200. 404 when you may not see it |
+| `PATCH /api/v1/preorders/{id}` | the fields to change; `null` empties one | 200. 403 for others. 409 `not_editable` |
+| `POST /api/v1/preorders/{id}/status` | `status`, `note` (at most 500 characters, for the buyers) | 200. 403 for others. 409 `status_not_allowed`, naming the statuses that can follow; `deadline_passed` |
+| `GET /api/v1/preorders/{id}/history` | | 200 `{"data": [{"status", "note", "changed_at"}]}`, oldest first |
 
 ## Admins
 

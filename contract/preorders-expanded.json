@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "closes_at": "2024-10-11T00:00:00Z",
+      "created_at": "2024-10-04T00:00:00Z",
+      "currency": "EUR",
+      "description": "Trinta e seis sobres",
+      "expected_on": "2025-02-01",
+      "granted_quantity": 0,
+      "id": 1,
+      "max_per_buyer": 4,
+      "requested_quantity": 0,
+      "status": "open",
+      "title": "Caixa",
+      "total_quantity": 40,
+      "unit_price_cents": 12000,
+      "updated_at": "2024-10-04T00:00:00Z",
+      "vendor": {
+        "description": "",
+        "id": 1,
+        "name": "A Tenda"
+      }
+    }
+  ]
+}

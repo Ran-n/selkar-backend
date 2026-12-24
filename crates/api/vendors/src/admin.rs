@@ -1,49 +1,31 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.819277
-+ Revised: 	2026/12/24 14:03:06.119224
++ Revised: 	2026/12/24 14:17:56.959059
 */
 
 //! What admins do with vendors: list them by status, and decide.
 
 use axum::Json as Answer;
 use axum::extract::State;
-use selkar_backend_api_shared::{Admin, ApiError, AppState, Json, Path, Query};
-use selkar_backend_vendors::{Decided, Decision, Page, VendorStatus, note};
+use selkar_backend_api_shared::{Admin, ApiError, AppState, Expand, Json, Paging, Path, Query};
+use selkar_backend_vendors::{Decided, Decision, VendorStatus, note};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::answer::{Expand, OwnVendor, shown};
-
-const LIMIT_MAX: i64 = 100;
+use crate::answer::{OwnVendor, shown};
 
 #[derive(Deserialize)]
 pub(crate) struct Wanted {
     status: VendorStatus,
-    #[serde(default)]
-    after: i64,
-    #[serde(default = "default_limit")]
-    limit: i64,
-}
-
-fn default_limit() -> i64 {
-    20
 }
 
 pub(crate) async fn list(
     Admin(_): Admin,
     State(state): State<AppState>,
-    Query(wanted): Query<Wanted>,
-    Query(expand): Query<Expand>,
+    (Query(wanted), Query(paging), Query(expand)): (Query<Wanted>, Query<Paging>, Query<Expand>),
 ) -> Result<Answer<Value>, ApiError> {
-    if !(1..=LIMIT_MAX).contains(&wanted.limit) {
-        return Err(ApiError::invalid("invalid_limit", "A page has 1 to 100 entries."));
-    }
-    let page = Page {
-        after: wanted.after,
-        limit: wanted.limit,
-    };
-    let vendors = state.vendors.vendors(wanted.status, page).await?;
+    let vendors = state.vendors.vendors(wanted.status, paging.page()?).await?;
     Ok(Answer(json!({ "data": shown(&state, vendors, &expand).await? })))
 }
 
@@ -74,9 +56,8 @@ pub(crate) async fn decide(
             Ok(Answer(vendor.into()))
         }
         Decided::NotFrom(now) => {
-            let next: Vec<_> = now.next().iter().map(|status| status.as_str()).collect();
-            let message = format!("This shop is {}; it can become: {}.", now.as_str(), next.join(", "));
-            Err(ApiError::conflict("status_not_allowed", message))
+            let next = now.next().iter().map(|status| status.as_str());
+            Err(ApiError::not_allowed("shop", now.as_str(), next))
         }
         Decided::Missing => Err(ApiError::not_found()),
     }

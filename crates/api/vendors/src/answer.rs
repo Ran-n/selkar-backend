@@ -1,49 +1,18 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.884215
-+ Revised: 	2026/12/24 14:03:06.185277
++ Revised: 	2026/12/24 14:17:57.066802
 */
 
-//! A vendor as others see it, and as its owner and the admins do.
+//! A vendor as its owner and the admins see it.
 
 use std::collections::HashMap;
 
 use selkar_backend_accounts::{Account, AccountId};
-use selkar_backend_api_shared::{ApiError, AppState};
+use selkar_backend_api_shared::{ApiError, AppState, Expand};
 use selkar_backend_vendors::{Vendor, VendorStatus};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use time::OffsetDateTime;
-
-/// What everybody may know.
-#[derive(Serialize)]
-pub(crate) struct PublicVendor {
-    id: i64,
-    name: String,
-    description: String,
-}
-
-impl From<Vendor> for PublicVendor {
-    fn from(vendor: Vendor) -> Self {
-        Self {
-            id: vendor.id,
-            name: vendor.name,
-            description: vendor.description,
-        }
-    }
-}
-
-/// `?expand=account` in the address.
-#[derive(Deserialize)]
-pub(crate) struct Expand {
-    #[serde(default)]
-    expand: String,
-}
-
-impl Expand {
-    fn wants_account(&self) -> bool {
-        self.expand.split(',').any(|field| field == "account")
-    }
-}
 
 /// The owner: a number, or the whole account when it was asked for.
 #[derive(Serialize)]
@@ -83,7 +52,7 @@ impl From<Vendor> for OwnVendor {
 /// The vendors, with their accounts in one more query when they were asked for.
 pub(crate) async fn shown(state: &AppState, vendors: Vec<Vendor>, expand: &Expand) -> Result<Vec<OwnVendor>, ApiError> {
     let mut accounts = HashMap::new();
-    if expand.wants_account() {
+    if expand.wants("account") {
         let found = state
             .accounts
             .accounts(vendors.iter().map(|vendor| vendor.account).collect())

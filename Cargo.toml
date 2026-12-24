@@ -1,7 +1,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/12/24 12:21:45.638702
-#+ Revised: 	2026/12/24 13:02:57.513293
+#+ Revised: 	2026/12/24 14:17:56.181911
 # ------------------------------------------------------------------------------
 
 [workspace]
@@ -19,11 +19,13 @@ publish = false
 [workspace.dependencies]
 selkar-backend-accounts = { path = "crates/model/accounts" }
 selkar-backend-vendors = { path = "crates/model/vendors" }
+selkar-backend-preorders = { path = "crates/model/preorders" }
 selkar-backend-passwords = { path = "crates/platform/passwords" }
 selkar-backend-health = { path = "crates/model/health" }
 selkar-backend-api-shared = { path = "crates/api/shared" }
 selkar-backend-api-accounts = { path = "crates/api/accounts" }
 selkar-backend-api-vendors = { path = "crates/api/vendors" }
+selkar-backend-api-preorders = { path = "crates/api/preorders" }
 selkar-backend-api-health = { path = "crates/api/health" }
 selkar-backend-database = { path = "crates/platform/database" }
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }

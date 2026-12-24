@@ -1,12 +1,13 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:56.125322
-+ Revised: 	2026/12/24 13:03:05.150186
++ Revised: 	2026/12/24 14:17:58.624028
 */
 
 //! PostgreSQL behind the model's traits, and the migrations that own the schema (`migrations/`).
 
 mod accounts;
+mod preorders;
 mod vendors;
 
 use std::time::Duration;

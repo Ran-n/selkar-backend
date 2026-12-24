@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.583099
-+ Revised: 	2026/12/24 14:03:06.035604
++ Revised: 	2026/12/24 14:17:56.814807
 */
 
 //! What every route shares: the state, who is asking, JSON bodies and the shape of an error answer.
@@ -13,19 +13,22 @@ mod cookie;
 mod error;
 mod json;
 mod parts;
+mod vendor;
 
 pub use attempts::{Attempts, Place};
-pub use auth::{Admin, CurrentAccount};
+pub use auth::{Admin, CurrentAccount, Viewer};
 pub use client::From;
 pub use cookie::{ended_cookie, renew_cookie, session_cookie};
 pub use error::ApiError;
 pub use json::Json;
-pub use parts::{Path, Query};
+pub use parts::{Expand, Paging, Path, Query};
+pub use vendor::PublicVendor;
 
 use std::sync::Arc;
 
 use selkar_backend_accounts::{AccountStore, Clock, Crypto};
 use selkar_backend_health::HealthCheck;
+use selkar_backend_preorders::PreorderStore;
 use selkar_backend_vendors::VendorStore;
 
 /// What the routes read; built once by the app crate.
@@ -37,6 +40,8 @@ pub struct AppState {
     pub accounts: Arc<dyn AccountStore>,
     /// Vendor profiles.
     pub vendors: Arc<dyn VendorStore>,
+    /// Preorders and their history.
+    pub preorders: Arc<dyn PreorderStore>,
     /// Hashes passwords and makes tokens.
     pub crypto: Arc<dyn Crypto>,
     /// Tells the time.

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.426362
-+ Revised: 	2026/12/24 14:03:05.960191
++ Revised: 	2026/12/24 14:17:56.658964
 */
 
 //! An error answer: a status, a stable code for programs and a sentence for people.
@@ -12,6 +12,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use selkar_backend_accounts::{CryptoError, InvalidIdentity, InvalidPassword, StoreError};
+use selkar_backend_preorders::InvalidTerms;
 use selkar_backend_vendors::InvalidProfile;
 use serde_json::json;
 
@@ -60,6 +61,20 @@ impl ApiError {
     /// 409 for something that can't happen as things are now.
     pub fn conflict(code: &'static str, message: impl Into<Cow<'static, str>>) -> Self {
         Self::new(StatusCode::CONFLICT, code, message)
+    }
+
+    /// 409 for a status that can't follow the present one; the message names those that can.
+    pub fn not_allowed(what: &str, now: &str, next: impl Iterator<Item = &'static str>) -> Self {
+        let next = next.collect::<Vec<_>>().join(", ");
+        let next = if next.is_empty() {
+            "nothing else".to_owned()
+        } else {
+            next
+        };
+        Self::conflict(
+            "status_not_allowed",
+            format!("This {what} is {now}; it can become: {next}."),
+        )
     }
 
     /// 422 for a value that can't be kept.
@@ -124,6 +139,18 @@ impl From<InvalidProfile> for ApiError {
             InvalidProfile::Name => "invalid_name",
             InvalidProfile::Description => "invalid_description",
             InvalidProfile::Note => "invalid_note",
+        };
+        Self::invalid(code, error.to_string())
+    }
+}
+
+impl From<InvalidTerms> for ApiError {
+    fn from(error: InvalidTerms) -> Self {
+        let code = match error {
+            InvalidTerms::Title => "invalid_title",
+            InvalidTerms::Description => "invalid_description",
+            InvalidTerms::Price => "invalid_price",
+            InvalidTerms::Quantity => "invalid_quantity",
         };
         Self::invalid(code, error.to_string())
     }

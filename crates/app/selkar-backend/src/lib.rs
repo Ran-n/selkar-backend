@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:50.135066
-+ Revised: 	2026/12/24 13:03:01.026316
++ Revised: 	2026/12/24 14:17:57.462387
 */
 
 //! The composition root: settings, logging, wiring the database into the routes, and running until
@@ -43,7 +43,8 @@ pub fn state(database: Database, clock: Arc<dyn Clock>) -> Result<AppState, Stri
     Ok(AppState {
         health: database.clone(),
         accounts: database.clone(),
-        vendors: database,
+        vendors: database.clone(),
+        preorders: database,
         crypto: Arc::new(crypto),
         clock,
         attempts: Arc::new(Attempts::default()),

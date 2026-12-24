@@ -1233,6 +1233,7 @@ dependencies = [
  "selkar-backend-accounts",
  "selkar-backend-api-accounts",
  "selkar-backend-api-health",
+ "selkar-backend-api-preorders",
  "selkar-backend-api-shared",
  "selkar-backend-api-vendors",
  "selkar-backend-database",
@@ -1281,12 +1282,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "selkar-backend-api-preorders"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "selkar-backend-accounts",
+ "selkar-backend-api-shared",
+ "selkar-backend-preorders",
+ "selkar-backend-vendors",
+ "serde",
+ "serde_json",
+ "time",
+ "tracing",
+]
+
+[[package]]
 name = "selkar-backend-api-shared"
 version = "0.1.0"
 dependencies = [
  "axum",
  "selkar-backend-accounts",
  "selkar-backend-health",
+ "selkar-backend-preorders",
  "selkar-backend-vendors",
  "serde",
  "serde_json",
@@ -1314,6 +1331,7 @@ version = "0.1.0"
 dependencies = [
  "selkar-backend-accounts",
  "selkar-backend-health",
+ "selkar-backend-preorders",
  "selkar-backend-vendors",
  "sqlx",
  "time",
@@ -1336,6 +1354,19 @@ dependencies = [
  "selkar-backend-health",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "selkar-backend-preorders"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "selkar-backend-accounts",
+ "selkar-backend-health",
+ "selkar-backend-vendors",
+ "serde",
+ "thiserror",
+ "time",
 ]
 
 [[package]]

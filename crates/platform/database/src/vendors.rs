@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:55.848061
-+ Revised: 	2026/12/24 14:03:06.909219
++ Revised: 	2026/12/24 14:17:58.718565
 */
 
 //! Vendors in PostgreSQL. A decision locks the vendor's row, so two admins can't decide at once.
@@ -103,6 +103,14 @@ impl VendorStore for Database {
             let query = sqlx::query_as::<_, VendorRow>("SELECT * FROM vendor WHERE account_id = $1").bind(owner.0);
             let row = query.fetch_optional(&self.pool).await.map_err(store_error)?;
             row.map(TryInto::try_into).transpose()
+        })
+    }
+
+    fn vendors_numbered(&self, ids: Vec<i64>) -> Later<'_, Result<Vec<Vendor>, StoreError>> {
+        Box::pin(async move {
+            let query = sqlx::query_as::<_, VendorRow>("SELECT * FROM vendor WHERE id = ANY($1)").bind(ids);
+            let rows = query.fetch_all(&self.pool).await.map_err(store_error)?;
+            rows.into_iter().map(TryInto::try_into).collect()
         })
     }
 

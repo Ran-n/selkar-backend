@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.892049
-+ Revised: 	2026/12/24 14:03:06.607521
++ Revised: 	2026/12/24 14:17:57.859217
 */
 
 //! The service on a scratch database with a clock the test moves, asked without a socket.
@@ -144,5 +144,42 @@ impl Service {
             .fetch_all(&self.pool)
             .await
             .unwrap()
+    }
+
+    /// The token of a new account with an approved shop.
+    pub async fn vendor(&self, name: &str) -> String {
+        let token = self.someone(&format!("{}@example.org", name.replace(' ', "."))).await;
+        let shop = self.ask("POST /api/v1/vendors", &token, json!({ "name": name })).await;
+        let id = shop.expect(StatusCode::CREATED)["id"].as_i64();
+        let sql = "UPDATE vendor SET status = 'approved' WHERE id = $1";
+        sqlx::query(sql).bind(id).execute(&self.pool).await.unwrap();
+        token
+    }
+
+    /// The terms of a preorder that closes in a week, with `changes`.
+    pub fn terms(changes: Value) -> Value {
+        let mut terms =
+            json!({ "title": "Caixa", "description": "Trinta e seis sobres", "closes_at": "2024-10-11T00:00:00Z" });
+        let Value::Object(changes) = changes else {
+            panic!("not an object")
+        };
+        terms.as_object_mut().unwrap().extend(changes);
+        terms
+    }
+
+    /// The number of a new draft.
+    pub async fn draft(&self, vendor: &str, changes: Value) -> i64 {
+        let reply = self.ask("POST /api/v1/preorders", vendor, Self::terms(changes)).await;
+        reply.expect(StatusCode::CREATED)["id"].as_i64().unwrap()
+    }
+
+    /// The number of a new open preorder.
+    pub async fn open(&self, vendor: &str, changes: Value) -> i64 {
+        let id = self.draft(vendor, changes).await;
+        let route = format!("POST /api/v1/preorders/{id}/status");
+        self.ask(&route, vendor, json!({ "status": "open" }))
+            .await
+            .expect(StatusCode::OK);
+        id
     }
 }

@@ -1,0 +1,150 @@
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/12/24 14:17:59.376629
++ Revised: 	2026/12/24 14:17:59.376629
+*/
+
+//! Preorders: writing, editing and moving them for vendors; listing and reading them for everyone.
+
+mod access;
+mod answer;
+
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json as Answer, Router};
+use selkar_backend_api_shared::{ApiError, AppState, CurrentAccount, Expand, Json, Paging, Path, Query, Viewer};
+use selkar_backend_preorders::{Changed, Changes, EditError, Filter, Move, MoveError, PreorderStatus, Terms};
+use selkar_backend_vendors::note;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::answer::{Shown, for_owner, shown};
+
+const LOG: &str = "selkar_backend::preorders";
+
+/// The routes of this crate.
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/preorders", get(list).post(add))
+        .route("/api/v1/preorders/{id}", get(read).patch(edit))
+        .route("/api/v1/preorders/{id}/status", post(step))
+        .route("/api/v1/preorders/{id}/history", get(history))
+}
+
+async fn add(
+    State(state): State<AppState>,
+    CurrentAccount(session): CurrentAccount,
+    Json(terms): Json<Terms>,
+) -> Result<(StatusCode, Answer<Shown>), ApiError> {
+    let vendor = access::publisher(&state, session.account.id).await?;
+    let now = state.clock.now();
+    let preorder = state.preorders.add_preorder(vendor.id, terms.checked()?, now).await?;
+    tracing::info!(target: LOG, preorder = preorder.id, vendor = vendor.id, "preorder drafted");
+    Ok((StatusCode::CREATED, Answer(for_owner(preorder))))
+}
+
+#[derive(Deserialize)]
+struct Wanted {
+    status: Option<PreorderStatus>,
+    vendor: Option<i64>,
+}
+
+async fn list(
+    State(state): State<AppState>,
+    Viewer(viewer): Viewer,
+    (Query(wanted), Query(paging), Query(expand)): (Query<Wanted>, Query<Paging>, Query<Expand>),
+) -> Result<Answer<Value>, ApiError> {
+    let own = match viewer {
+        Some(account) => state.vendors.vendor_of(account).await?.map(|vendor| vendor.id),
+        None => None,
+    };
+    let filter = Filter {
+        viewer,
+        status: wanted.status,
+        vendor: wanted.vendor,
+        page: paging.page()?,
+    };
+    let preorders = state.preorders.preorders(filter, state.clock.now()).await?;
+    Ok(Answer(json!({ "data": shown(&state, preorders, own, &expand).await? })))
+}
+
+async fn read(
+    State(state): State<AppState>,
+    Viewer(viewer): Viewer,
+    Path(id): Path<i64>,
+    Query(expand): Query<Expand>,
+) -> Result<Answer<Shown>, ApiError> {
+    let (preorder, vendor, is_own) = access::visible(&state, id, viewer).await?;
+    let own = is_own.then_some(vendor.id);
+    let shown = shown(&state, vec![preorder], own, &expand).await?;
+    shown.into_iter().next().map(Answer).ok_or_else(ApiError::not_found)
+}
+
+async fn edit(
+    State(state): State<AppState>,
+    CurrentAccount(session): CurrentAccount,
+    Path(id): Path<i64>,
+    Json(changes): Json<Changes>,
+) -> Result<Answer<Shown>, ApiError> {
+    access::changeable(&state, id, session.account.id).await?;
+    match state.preorders.edit_preorder(id, changes, state.clock.now()).await? {
+        Changed::Done(preorder) => {
+            tracing::info!(target: LOG, preorder = id, "preorder edited");
+            Ok(Answer(for_owner(preorder)))
+        }
+        Changed::Refused(EditError::Invalid(error)) => Err(error.into()),
+        Changed::Refused(error) => Err(ApiError::conflict("not_editable", error.to_string())),
+        Changed::Missing => Err(ApiError::not_found()),
+    }
+}
+
+#[derive(Deserialize)]
+struct Step {
+    status: PreorderStatus,
+    note: Option<String>,
+}
+
+async fn step(
+    State(state): State<AppState>,
+    CurrentAccount(session): CurrentAccount,
+    Path(id): Path<i64>,
+    Json(body): Json<Step>,
+) -> Result<Answer<Shown>, ApiError> {
+    access::changeable(&state, id, session.account.id).await?;
+    let step = Move {
+        status: body.status,
+        note: note(body.note.as_deref())?,
+        at: state.clock.now(),
+    };
+    match state.preorders.move_preorder(id, step).await? {
+        Changed::Done(preorder) => {
+            tracing::info!(target: LOG, preorder = id, status = body.status.as_str(), "preorder moved");
+            Ok(Answer(for_owner(preorder)))
+        }
+        Changed::Refused(error) => Err(refused(error)),
+        Changed::Missing => Err(ApiError::not_found()),
+    }
+}
+
+fn refused(error: MoveError) -> ApiError {
+    match error {
+        MoveError::NotFrom(now) => {
+            ApiError::not_allowed("preorder", now.as_str(), now.next().iter().map(|next| next.as_str()))
+        }
+        MoveError::DeadlinePassed => ApiError::conflict(
+            "deadline_passed",
+            "Sign-ups would already have ended. Set a later deadline first.",
+        ),
+    }
+}
+
+async fn history(
+    State(state): State<AppState>,
+    Viewer(viewer): Viewer,
+    Path(id): Path<i64>,
+) -> Result<Answer<Value>, ApiError> {
+    access::visible(&state, id, viewer).await?;
+    let changes = state.preorders.preorder_history(id, state.clock.now()).await?;
+    Ok(Answer(json!({ "data": changes })))
+}

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.007897
-+ Revised: 	2026/12/24 14:03:06.249673
++ Revised: 	2026/12/24 14:17:57.140822
 */
 
 //! Vendor profiles: applying and editing for the owner, reading for everyone, deciding for admins.
@@ -14,11 +14,11 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json as Answer, Router};
 use selkar_backend_accounts::StoreError;
-use selkar_backend_api_shared::{ApiError, AppState, CurrentAccount, Json, Path, Query};
+use selkar_backend_api_shared::{ApiError, AppState, CurrentAccount, Expand, Json, Path, PublicVendor, Query};
 use selkar_backend_vendors::{Changes, Profile, VendorStatus};
 use serde::Deserialize;
 
-use crate::answer::{Expand, OwnVendor, PublicVendor, shown};
+use crate::answer::{OwnVendor, shown};
 
 /// The routes of this crate.
 pub fn routes() -> Router<AppState> {

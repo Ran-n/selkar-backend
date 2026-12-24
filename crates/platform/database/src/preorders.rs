@@ -1,0 +1,246 @@
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/12/24 14:18:00.193326
++ Revised: 	2026/12/24 14:18:00.193326
+*/
+
+//! Preorders in PostgreSQL. A change locks the preorder's row, so what it checks still holds when it writes.
+
+use selkar_backend_accounts::StoreError;
+use selkar_backend_health::Later;
+use selkar_backend_preorders::{
+    Changed, Changes, EditError, Filter, Move, MoveError, Preorder, PreorderStatus, PreorderStore, StatusChange, Terms,
+};
+use sqlx::PgConnection;
+use time::{Date, OffsetDateTime};
+
+use crate::{Database, store_error};
+
+#[derive(sqlx::FromRow)]
+struct PreorderRow {
+    id: i64,
+    vendor_id: i64,
+    title: String,
+    description: String,
+    unit_price_cents: Option<i64>,
+    currency: Option<String>,
+    total_quantity: Option<i32>,
+    max_per_buyer: i32,
+    closes_at: OffsetDateTime,
+    expected_on: Option<Date>,
+    status: String,
+    created_at: OffsetDateTime,
+    updated_at: OffsetDateTime,
+}
+
+fn status(name: &str) -> Result<PreorderStatus, StoreError> {
+    PreorderStatus::parse(name).ok_or_else(|| StoreError::Failed(format!("unknown preorder status {name:?}")))
+}
+
+impl TryFrom<PreorderRow> for Preorder {
+    type Error = StoreError;
+
+    fn try_from(row: PreorderRow) -> Result<Self, StoreError> {
+        Ok(Self {
+            id: row.id,
+            vendor: row.vendor_id,
+            status: status(&row.status)?,
+            terms: Terms {
+                title: row.title,
+                description: row.description,
+                unit_price_cents: row.unit_price_cents,
+                currency: row.currency,
+                total_quantity: row.total_quantity,
+                max_per_buyer: row.max_per_buyer,
+                closes_at: row.closes_at,
+                expected_on: row.expected_on,
+            },
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        })
+    }
+}
+
+impl Database {
+    /// Closes the open preorders whose sign-ups have ended, as of their own deadline. Not part of any transaction, so no
+    /// other preorder stays locked by one; in order, so two at once can't wait for each other.
+    pub(crate) async fn close_due(&self, now: OffsetDateTime) -> Result<(), StoreError> {
+        let sql = "WITH due AS (SELECT id FROM preorder WHERE status = 'open' AND closes_at <= $1 \
+                   ORDER BY id FOR UPDATE), \
+                   closed AS (UPDATE preorder SET status = 'closed', updated_at = closes_at \
+                   FROM due WHERE preorder.id = due.id RETURNING preorder.id, closes_at) \
+                   INSERT INTO preorder_status_change (preorder_id, status, changed_at) \
+                   SELECT id, 'closed', closes_at FROM closed";
+        let done = sqlx::query(sql).bind(now).execute(&self.pool).await;
+        done.map(|_| ()).map_err(store_error)
+    }
+}
+
+pub(crate) async fn locked(change: &mut PgConnection, id: i64) -> Result<Option<Preorder>, StoreError> {
+    let row: Option<PreorderRow> = sqlx::query_as("SELECT * FROM preorder WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(change)
+        .await
+        .map_err(store_error)?;
+    row.map(TryInto::try_into).transpose()
+}
+
+async fn write_terms(
+    change: &mut PgConnection,
+    id: i64,
+    terms: Terms,
+    now: OffsetDateTime,
+) -> Result<Preorder, StoreError> {
+    let sql = "UPDATE preorder SET title = $2, description = $3, unit_price_cents = $4, currency = $5, \
+               total_quantity = $6, max_per_buyer = $7, closes_at = $8, expected_on = $9, updated_at = $10 \
+               WHERE id = $1 RETURNING *";
+    let row: PreorderRow = sqlx::query_as(sql)
+        .bind(id)
+        .bind(terms.title)
+        .bind(terms.description)
+        .bind(terms.unit_price_cents)
+        .bind(terms.currency)
+        .bind(terms.total_quantity)
+        .bind(terms.max_per_buyer)
+        .bind(terms.closes_at)
+        .bind(terms.expected_on)
+        .bind(now)
+        .fetch_one(change)
+        .await
+        .map_err(store_error)?;
+    row.try_into()
+}
+
+async fn write_status(change: &mut PgConnection, id: i64, step: Move) -> Result<Preorder, StoreError> {
+    let sql = "INSERT INTO preorder_status_change (preorder_id, status, note, changed_at) VALUES ($1, $2, $3, $4)";
+    sqlx::query(sql)
+        .bind(id)
+        .bind(step.status.as_str())
+        .bind(step.note)
+        .bind(step.at)
+        .execute(&mut *change)
+        .await
+        .map_err(store_error)?;
+    let sql = "UPDATE preorder SET status = $2, updated_at = $3 WHERE id = $1 RETURNING *";
+    let row: PreorderRow = sqlx::query_as(sql)
+        .bind(id)
+        .bind(step.status.as_str())
+        .bind(step.at)
+        .fetch_one(change)
+        .await
+        .map_err(store_error)?;
+    row.try_into()
+}
+
+impl PreorderStore for Database {
+    fn add_preorder(&self, vendor: i64, terms: Terms, now: OffsetDateTime) -> Later<'_, Result<Preorder, StoreError>> {
+        Box::pin(async move {
+            let sql = "INSERT INTO preorder (vendor_id, title, description, unit_price_cents, currency, \
+                       total_quantity, max_per_buyer, closes_at, expected_on, created_at, updated_at) \
+                       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10) RETURNING *";
+            let row: PreorderRow = sqlx::query_as(sql)
+                .bind(vendor)
+                .bind(terms.title)
+                .bind(terms.description)
+                .bind(terms.unit_price_cents)
+                .bind(terms.currency)
+                .bind(terms.total_quantity)
+                .bind(terms.max_per_buyer)
+                .bind(terms.closes_at)
+                .bind(terms.expected_on)
+                .bind(now)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(store_error)?;
+            row.try_into()
+        })
+    }
+
+    fn preorder(&self, id: i64, now: OffsetDateTime) -> Later<'_, Result<Option<Preorder>, StoreError>> {
+        Box::pin(async move {
+            self.close_due(now).await?;
+            let query = sqlx::query_as::<_, PreorderRow>("SELECT * FROM preorder WHERE id = $1").bind(id);
+            let row = query.fetch_optional(&self.pool).await.map_err(store_error)?;
+            row.map(TryInto::try_into).transpose()
+        })
+    }
+
+    fn preorders(&self, filter: Filter, now: OffsetDateTime) -> Later<'_, Result<Vec<Preorder>, StoreError>> {
+        Box::pin(async move {
+            self.close_due(now).await?;
+            let sql = "SELECT preorder.* FROM preorder JOIN vendor ON vendor.id = preorder.vendor_id \
+                       WHERE (vendor.account_id = $1 OR (vendor.status = 'approved' AND preorder.status <> 'draft')) \
+                       AND ($2::text IS NULL OR preorder.status = $2) \
+                       AND ($3::bigint IS NULL OR preorder.vendor_id = $3) \
+                       AND ($4 = 0 OR preorder.id < $4) ORDER BY preorder.id DESC LIMIT $5";
+            let rows: Vec<PreorderRow> = sqlx::query_as(sql)
+                .bind(filter.viewer.map(|account| account.0))
+                .bind(filter.status.map(PreorderStatus::as_str))
+                .bind(filter.vendor)
+                .bind(filter.page.after)
+                .bind(filter.page.limit)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(store_error)?;
+            rows.into_iter().map(TryInto::try_into).collect()
+        })
+    }
+
+    fn edit_preorder(
+        &self,
+        id: i64,
+        changes: Changes,
+        now: OffsetDateTime,
+    ) -> Later<'_, Result<Changed<EditError>, StoreError>> {
+        Box::pin(async move {
+            self.close_due(now).await?;
+            let mut change = self.pool.begin().await.map_err(store_error)?;
+            let Some(preorder) = locked(&mut change, id).await? else {
+                return Ok(Changed::Missing);
+            };
+            let terms = match preorder.terms.edited(changes, preorder.status) {
+                Ok(terms) => terms,
+                Err(error) => return Ok(Changed::Refused(error)),
+            };
+            let edited = write_terms(&mut change, id, terms, now).await?;
+            change.commit().await.map_err(store_error)?;
+            Ok(Changed::Done(edited))
+        })
+    }
+
+    fn move_preorder(&self, id: i64, step: Move) -> Later<'_, Result<Changed<MoveError>, StoreError>> {
+        Box::pin(async move {
+            self.close_due(step.at).await?;
+            let mut change = self.pool.begin().await.map_err(store_error)?;
+            let Some(preorder) = locked(&mut change, id).await? else {
+                return Ok(Changed::Missing);
+            };
+            if let Err(error) = preorder.may(&step) {
+                return Ok(Changed::Refused(error));
+            }
+            let moved = write_status(&mut change, id, step).await?;
+            change.commit().await.map_err(store_error)?;
+            Ok(Changed::Done(moved))
+        })
+    }
+
+    fn preorder_history(&self, id: i64, now: OffsetDateTime) -> Later<'_, Result<Vec<StatusChange>, StoreError>> {
+        Box::pin(async move {
+            self.close_due(now).await?;
+            let sql = "SELECT status, note, changed_at FROM preorder_status_change WHERE preorder_id = $1 ORDER BY id";
+            let rows: Vec<(String, Option<String>, OffsetDateTime)> = sqlx::query_as(sql)
+                .bind(id)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(store_error)?;
+            let change = |(name, note, changed_at): (String, _, _)| {
+                status(&name).map(|status| StatusChange {
+                    status,
+                    note,
+                    changed_at,
+                })
+            };
+            rows.into_iter().map(change).collect()
+        })
+    }
+}

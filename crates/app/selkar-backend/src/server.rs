@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:52.513019
-+ Revised: 	2026/12/24 14:03:06.296322
++ Revised: 	2026/12/24 14:17:57.517757
 */
 
 //! The router with its limits, and serving it until a stop signal.
@@ -25,6 +25,7 @@ pub fn router(state: AppState) -> Router {
     selkar_backend_api_health::routes()
         .merge(selkar_backend_api_accounts::routes())
         .merge(selkar_backend_api_vendors::routes())
+        .merge(selkar_backend_api_preorders::routes())
         .fallback(|| async { ApiError::not_found() })
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
