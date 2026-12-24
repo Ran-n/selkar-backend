@@ -1,0 +1,24 @@
+# Rust build output (keep Cargo.lock once the application exists)
+/target/
+/dist/
+/build/
+**/*.rs.bk
+
+
+*.log
+/coverage/
+*.profraw
+*.profdata
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# Editors' temporary copies
+*.tmp.*
+
+# Operating-system files
+.DS_Store
+Thumbs.db
+Desktop.ini

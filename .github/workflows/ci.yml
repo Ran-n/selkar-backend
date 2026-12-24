@@ -1,0 +1,45 @@
+# ------------------------------------------------------------------------------
+#+ Authors: 	Ran# <ran.hash@proton.me>
+#+ Created: 	2026/12/24 12:21:43.368691
+#+ Revised: 	2026/12/24 12:21:43.368691
+# ------------------------------------------------------------------------------
+
+name: Checks
+
+# A push to main runs packaging/ci.sh on the maintainer's PC first. GitHub checks pull requests, or a branch by hand.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SELKAR_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain and the tools
+        run: |
+          rustup show active-toolchain
+          cargo install cargo-llvm-cov --version 0.9.1 --locked
+          cargo install cargo-audit --version 0.22.2 --locked
+      - name: Checks
+        run: bash packaging/ci.sh

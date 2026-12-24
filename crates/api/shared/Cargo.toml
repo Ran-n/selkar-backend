@@ -1,0 +1,23 @@
+# ------------------------------------------------------------------------------
+#+ Authors: 	Ran# <ran.hash@proton.me>
+#+ Created: 	2026/12/24 12:21:47.651295
+#+ Revised: 	2026/12/24 12:21:47.651295
+# ------------------------------------------------------------------------------
+
+[package]
+name = "selkar-backend-api-shared"
+description = "What every route shares: the state and the error answers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+selkar-backend-health.workspace = true
+axum.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,9 @@
+# ------------------------------------------------------------------------------
+#+ Authors: 	Ran# <ran.hash@proton.me>
+#+ Created: 	2026/12/24 12:21:42.294357
+#+ Revised: 	2026/12/24 12:21:42.294357
+# ------------------------------------------------------------------------------
+
+[alias]
+# The test suite under cargo-llvm-cov, failing below the line gate.
+coverage = ["llvm-cov", "--locked", "--workspace", "--failure-mode", "all", "--fail-under-lines", "90", "--show-missing-lines"]

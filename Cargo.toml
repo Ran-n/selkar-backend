@@ -1,0 +1,57 @@
+# ------------------------------------------------------------------------------
+#+ Authors: 	Ran# <ran.hash@proton.me>
+#+ Created: 	2026/12/24 12:21:45.638702
+#+ Revised: 	2026/12/24 12:21:45.638702
+# ------------------------------------------------------------------------------
+
+[workspace]
+resolver = "3"
+members = ["crates/*/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license-file = "LICENSE"
+authors = ["Ran# <ran.hash@proton.me>"]
+publish = false
+
+[workspace.dependencies]
+selkar-backend-health = { path = "crates/model/health" }
+selkar-backend-api-shared = { path = "crates/api/shared" }
+selkar-backend-api-health = { path = "crates/api/health" }
+selkar-backend-database = { path = "crates/platform/database" }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros"] }
+thiserror = "2.0"
+tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "net", "signal", "sync", "time", "macros", "io-util"] }
+tower = { version = "0.5", default-features = false, features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "json", "env-filter", "std"] }
+http-body-util = "0.1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+# The clean-code limits; their numbers are in clippy.toml.
+too_many_lines = "warn"
+too_many_arguments = "warn"
+excessive_nesting = "warn"
+fn_params_excessive_bools = "warn"
+struct_excessive_bools = "warn"
+mod_module_files = "warn"
+# An exception is `#[expect(..., reason = "...")]`.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+opt-level = "s"
