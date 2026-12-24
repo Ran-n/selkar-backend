@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.225131
-+ Revised: 	2026/12/24 15:27:15.225131
++ Revised: 	2026/12/24 15:53:01.586841
 */
 
 //! Pushes to phones: what one says, and when it is tried again.
@@ -39,6 +39,8 @@ pub fn wait(next: Option<OffsetDateTime>, now: OffsetDateTime) -> Duration {
 pub struct Push {
     /// Its number.
     pub id: i64,
+    /// The entry of the list it tells about.
+    pub notification: i64,
     /// The phone's token.
     pub token: String,
     /// What happened.

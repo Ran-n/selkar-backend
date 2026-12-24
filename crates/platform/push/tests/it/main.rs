@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.808788
-+ Revised: 	2026/12/24 15:27:15.808788
++ Revised: 	2026/12/24 15:53:01.932266
 */
 
 //! Pushes against a stand-in for Google and Firebase. `key.der` was made for these tests and opens nothing.
@@ -30,6 +30,7 @@ fn file(google: &str) -> String {
 fn push(preorder: Option<(i64, String)>) -> Push {
     Push {
         id: 1,
+        notification: 5,
         token: "phone".into(),
         kind: NotificationKind::Arrived,
         preorder,
@@ -54,12 +55,12 @@ async fn pushes_carry_no_text_and_share_one_key() {
     assert_eq!(firebase.send(&push(Some((7, "Caixa".into())))).await, Ok(()));
     assert_eq!(firebase.send(&push(None)).await, Ok(()));
     let asked = server.received_requests().await.unwrap();
-    let data = json!({ "kind": "arrived", "preorder": "7", "title": "Caixa" });
+    let data = json!({ "notification": "5", "kind": "arrived", "preorder": "7", "title": "Caixa" });
     let message = json!({ "message": { "token": "phone", "data": data, "android": { "priority": "high" } } });
     assert_eq!(asked[1].body_json::<Value>().unwrap(), message);
     assert_eq!(
         asked[2].body_json::<Value>().unwrap()["message"]["data"],
-        json!({ "kind": "arrived" })
+        json!({ "notification": "5", "kind": "arrived" })
     );
 }
 

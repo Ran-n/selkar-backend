@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.348526
-+ Revised: 	2026/12/24 15:27:15.348526
++ Revised: 	2026/12/24 15:53:01.711517
 */
 
 //! What people are told, in PostgreSQL. [`notify`] runs inside the change it tells about, so both happen or neither.
@@ -161,11 +161,12 @@ impl NotificationStore for Database {
     }
 }
 
-type Due = (i64, String, String, Option<i64>, Option<String>, i32);
+type Due = (i64, i64, String, String, Option<i64>, Option<String>, i32);
 
-fn push((id, token, name, preorder, title, attempts): Due) -> Result<Push, StoreError> {
+fn push((id, notification, token, name, preorder, title, attempts): Due) -> Result<Push, StoreError> {
     Ok(Push {
         id,
+        notification,
         token,
         kind: kind(&name)?,
         preorder: preorder.zip(title),
@@ -180,7 +181,8 @@ impl PushStore for Database {
 
     fn due_pushes(&self, now: OffsetDateTime) -> Later<'_, Result<Vec<Push>, StoreError>> {
         Box::pin(async move {
-            let sql = "SELECT push_delivery.id, token, notification.kind, preorder_id, preorder.title, attempts \
+            let sql = "SELECT push_delivery.id, notification_id, token, notification.kind, preorder_id, preorder.title, \
+                       attempts \
                        FROM push_delivery JOIN push_device ON push_device.id = push_device_id \
                        JOIN notification ON notification.id = notification_id \
                        LEFT JOIN preorder ON preorder.id = preorder_id \

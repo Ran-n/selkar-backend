@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:56.535315
-+ Revised: 	2026/12/24 15:31:18.627669
++ Revised: 	2026/12/24 15:53:02.046043
 -->
 
 # API
@@ -190,7 +190,7 @@ there is never one without the other. A preorder's vendor isn't told what they d
 | `PUT /api/v1/me/push-device` | `token`, from Firebase | 204. This sign-in's pushes go to that phone, until it ends. 422 `invalid_token` |
 | `GET`, `PUT /api/v1/me/push-opt-outs` | `kinds`, the ones not to push | 200 `{"kinds"}`. The list still has them |
 
-A push carries only data: `kind`, and `preorder` and `title` when it is about one. The app writes the text.
+A push carries only data: `notification` (the entry's number) and `kind`, and `preorder` and `title` when it is about one. The app writes the text.
 
 ## Admins
 

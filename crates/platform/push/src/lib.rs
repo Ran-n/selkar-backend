@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.689570
-+ Revised: 	2026/12/24 15:27:15.689570
++ Revised: 	2026/12/24 15:53:01.802783
 */
 
 //! Pushes to Android phones through Firebase Cloud Messaging's HTTP v1 API. A push carries what happened and the
@@ -98,7 +98,7 @@ impl Firebase {
 }
 
 fn message(push: &Push) -> Value {
-    let mut data = json!({ "kind": push.kind.as_str() });
+    let mut data = json!({ "notification": push.notification.to_string(), "kind": push.kind.as_str() });
     if let Some((id, title)) = &push.preorder {
         data["preorder"] = json!(id.to_string());
         data["title"] = json!(title);

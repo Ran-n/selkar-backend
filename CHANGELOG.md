@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:44.043320
-+ Revised: 	2026/12/24 15:31:18.319581
++ Revised: 	2026/12/24 15:53:10.376320
 -->
 
 # Changelog
@@ -16,7 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Added listing preorders by several statuses at once, so priority accounts can find the ones that closed.
-- Added notifications about sign-ups, preorders and shops, with pushes to Android phones and a choice of which to get.
+- Added notifications about sign-ups, preorders and shops, with pushes to Android phones and a choice of which to get; a push names its entry,
+  so opening it marks it read.
 - Added accounts, sign-in and vendor profiles, which an admin approves.
 - Added sign-ups, vendor allocation and priority accounts that always get their units.
 - Added preorders with statuses, history and a search.
