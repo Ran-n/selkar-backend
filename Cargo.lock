@@ -1563,7 +1563,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "selkar-backend"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "argon2",
  "axum",
@@ -1595,7 +1595,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-accounts"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blake3",
  "data-encoding",
@@ -1607,7 +1607,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-api-accounts"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "selkar-backend-accounts",
@@ -1618,7 +1618,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-api-health"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "selkar-backend-api-shared",
@@ -1628,7 +1628,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-api-notifications"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "selkar-backend-api-shared",
@@ -1641,7 +1641,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-api-preorders"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "selkar-backend-accounts",
@@ -1656,7 +1656,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-api-reservations"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "selkar-backend-accounts",
@@ -1672,7 +1672,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-api-shared"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "selkar-backend-accounts",
@@ -1689,7 +1689,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-api-site"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "selkar-backend-api-shared",
@@ -1698,7 +1698,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-api-vendors"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "selkar-backend-accounts",
@@ -1712,7 +1712,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-database"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "selkar-backend-accounts",
  "selkar-backend-health",
@@ -1726,14 +1726,14 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-health"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "selkar-backend-notifications"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "selkar-backend-accounts",
  "selkar-backend-health",
@@ -1745,7 +1745,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-passwords"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "argon2",
  "getrandom 0.4.4",
@@ -1757,7 +1757,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-preorders"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "selkar-backend-accounts",
@@ -1770,7 +1770,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-push"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "data-encoding",
  "reqwest",
@@ -1789,7 +1789,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-reservations"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "selkar-backend-accounts",
@@ -1803,7 +1803,7 @@ dependencies = [
 
 [[package]]
 name = "selkar-backend-vendors"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "selkar-backend-accounts",
  "selkar-backend-health",
