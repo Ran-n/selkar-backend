@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:56.535315
-+ Revised: 	2026/12/24 17:56:01.729123
++ Revised: 	2026/12/25 17:55:33.429102
 -->
 
 # API
@@ -47,8 +47,8 @@ email takes 200 wrong passwords from everywhere. After that the answer is 429 `t
 
 ## Accounts
 
-An account: `{"id", "email", "display_name", "kind", "is_admin", "created_at"}`. `kind` is `standard` or `priority`. A
-priority account always gets its units, however late it signs up.
+An account: `{"id", "email", "display_name", "is_admin", "created_at"}`. Only the answers under `/api/v1/admin/` also have its
+`kind`, `standard` or `priority`: nobody else is told, not even its owner.
 
 | Route | Body | Answer |
 | --- | --- | --- |
@@ -87,7 +87,8 @@ the vendor is suspended, so that they can leave it. A preorder has:
 | `expected_on` | A day such as `2027-03-01`, or empty |
 | `id`, `vendor`, `status`, `created_at`, `updated_at` | Set by the server. With `?expand=vendor`, `vendor` is the whole vendor |
 | `requested_quantity`, `granted_quantity` | How many units buyers have asked for and been given |
-| `over_stock_quantity`, `next_statuses` | Only for its vendor: units to get beyond the total, and where it can go from here |
+| `can_sign_up` | Whether whoever asks could sign up now |
+| `sharing`, `next_statuses` | Only for its vendor: how the units are shared out, or empty while they aren't, and where it can go from here |
 
 ```mermaid
 stateDiagram-v2
@@ -106,22 +107,21 @@ Every status before `fulfilled` can also become `cancelled`.
 | --- | --- |
 | `draft` | Everything |
 | `open` | `title`, `description`, `expected_on`, `total_quantity`, `max_per_buyer` |
-| `closed`, `ordered` | `expected_on`; `total_quantity`, but only up |
-| `arrived` | `total_quantity`, but only up |
+| `closed`, `ordered` | `expected_on`, `total_quantity` |
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /api/v1/preorders` | `status` (one, or several with commas between), `vendor`, `search` (in the title or the vendor's name), `after` (the last `id` seen), `limit` (1–100, 20 by default) and `expand` in the query | 200 `{"data": [...]}`, newest first |
+| `GET /api/v1/preorders` | `status` (one, or several with commas between), `vendor`, `search` (in the title or the vendor's name), `can_sign_up=true` (only those you could sign up for), `after` (the last `id` seen), `limit` (1–100, 20 by default) and `expand` in the query | 200 `{"data": [...]}`, newest first |
 | `POST /api/v1/preorders` | the fields above | 201, a `draft`. 403 `vendor_not_approved`. 422 `invalid_title`, `invalid_description`, `invalid_price`, `invalid_quantity`, `invalid_date` (years 2000–2199) |
 | `GET /api/v1/preorders/{id}` | | 200. 404 when you may not see it |
 | `PATCH /api/v1/preorders/{id}` | the fields to change; `null` empties one | 200. 403 for others. 409 `not_editable` |
-| `POST /api/v1/preorders/{id}/status` | `status`, `note` (at most 500 characters, for the buyers) | 200. 403 for others. 409 `status_not_allowed`, naming the statuses that can follow; `deadline_passed`; `undecided` when ordering with sign-ups nobody decided about |
+| `POST /api/v1/preorders/{id}/status` | `status`, `note` (at most 500 characters, for the buyers) | 200. 403 for others. 409 `status_not_allowed`, naming the statuses that can follow; `deadline_passed`; `undecided` when ordering before the units are shared out |
 | `GET /api/v1/preorders/{id}/history` | | 200 `{"data": [{"status", "note", "changed_at"}]}`, oldest first |
 
 ## Sign-ups
 
-A sign-up: `{"id", "preorder", "buyer_account", "requested_quantity", "granted_quantity", "had_priority", "status",
-"note", "created_at", "updated_at"}`. `granted_quantity` is empty until the vendor decides. A buyer has one live sign-up
+A sign-up: `{"id", "preorder", "requested_quantity", "granted_quantity", "status", "note", "created_at",
+"updated_at"}`. `id` is a random number, and `granted_quantity` is empty until the units are shared out. A buyer has one live sign-up
 per preorder.
 
 | Status | |
@@ -147,38 +147,43 @@ Others get 403.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /api/v1/preorders/{id}/reservations` | `after`, `limit`, `expand=buyer_account` in the query | 200 `{"data": [...]}`, in the order they came. The buyer is `{"id", "display_name"}` |
-| `PUT /api/v1/preorders/{id}/allocation` | `{"grants": [{"reservation", "quantity"}]}` | 200 `{"data": [...]}`, the sign-ups that changed. 409 `over_stock` with the units left, `priority_in_full`, `wrong_preorder_status`. 422 `invalid_quantity` |
-| `POST /api/v1/preorders/{id}/reservations/bulk-status` | `reservations` (numbers), `status` (`collected` or `cancelled_by_vendor`), `note` | 200 `{"data": [...]}`. 409 `reservation_settled`, `wrong_preorder_status` |
+| `GET /api/v1/preorders/{id}/reservations` | `after`, `limit` in the query | 200 `{"data": [...]}`, by the buyer's name. Each has `buyer_name`, and no `created_at` or `updated_at` |
+| `PUT /api/v1/preorders/{id}/sharing` | `{"limit"}`: a number from 1, or `null` | 204. 409 `wrong_preorder_status` before sign-ups close and once the units have arrived. 422 `invalid_quantity` |
+| `POST /api/v1/preorders/{id}/reservations/bulk-status` | `reservations` (numbers), `status` (`collected` or `cancelled_by_vendor`), `note` | 204. 409 `reservation_settled`, `wrong_preorder_status` |
 
-Both changes apply to every sign-up named, or to none.
+It applies to every sign-up named, or to none.
 
 ### Sharing out the units
 
-- It is done while the preorder is `closed`, in one go or several. 0 refuses a sign-up.
-- A grant can go up, never down. A refused sign-up can still be granted. Units a buyer declines can be granted again.
-- **Priority accounts** get all the units they ask for, before anyone else, whether the allocation names them or not.
-  They can also sign up, or ask for more, while the preorder is `closed`, `ordered` or `arrived`, and are granted at once.
-- When priority goes over the total, nobody loses a grant. The preorder's `over_stock_quantity` tells the vendor how
-  many more units to get.
-- What counts is the account's type when it signed up.
+The vendor chooses a way, and the server works out who gets how many. The way holds from then on: the shares are worked
+out again when the vendor chooses another, when the total changes, when a buyer declines and when the vendor cancels a
+sign-up, until the units arrive. They add up to the total at most.
+
+- **`limit` empty**: everyone gets what they asked for, in the order they signed up, until the units run out.
+- **`limit` a number**: everyone gets up to that many, one unit at a time in the same order, so that as many people as can
+  be get one. What is left then goes to priority accounts, up to what they asked for.
+
+**Priority accounts**, which only admins give and see, are served before the rest in both, and each has one unit before
+any of them has two. So they gain first when there are more units, and lose last when there are fewer. They can also sign
+up while the preorder is `closed` and nothing is shared out yet. What counts is the account's type when it signed up.
+
+Vendors aren't told the order people signed up in: the list is by name, without times, and a sign-up's `id` is random.
 
 ## Notifications
 
-What an account is told: `{"id", "kind", "preorder", "created_at", "read_at"}`. `preorder` is a number, or empty for the
-kinds about shops; `read_at` is empty until it is read. An entry is written together with the change it tells about, so
+What an account is told: `{"id", "kind", "preorder", "quantity", "created_at", "read_at"}`. `preorder` is a number, or empty for the
+kinds about shops; `quantity` is the units the account gets now, only for `share_changed`; `read_at` is empty until it is read. An entry is written together with the change it tells about, so
 there is never one without the other. A preorder's vendor isn't told what they did themselves.
 
 | Kind | Who is told | When |
 | --- | --- | --- |
 | `granted`, `granted_partly`, `refused` | The buyer | The vendor shared out units: all they asked for, some, or none |
+| `share_changed` | The buyer | They get another number of units than they were told: `quantity` |
 | `sign_up_cancelled` | The buyer | The vendor cancelled their sign-up |
 | `ordered`, `arrived` | Buyers with units | The preorder moved there |
 | `preorder_cancelled` | Buyers with a live sign-up | The vendor cancelled it |
 | `sign_ups_closed` | The vendor | The deadline passed |
 | `declined` | The vendor | A buyer declined their units |
-| `late_priority` | The vendor | A priority account signed up, or asked for more, after sign-ups closed |
-| `over_stock` | The vendor | Priority took the grants over the total |
 | `shop_approved`, `shop_rejected`, `shop_suspended` | The shop's owner | An admin decided |
 | `new_application` | Every admin | A shop waits for a decision |
 

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:03:07.380916
-+ Revised: 	2026/12/24 15:30:02.480128
++ Revised: 	2026/12/25 17:55:32.509097
 */
 
 //! Each kind of answer is exactly the file in `contract/`, which the app tests against too. `SELKAR_WRITE_CONTRACT=1`
@@ -55,6 +55,9 @@ async fn vendor_answers_are_the_ones_in_the_contract(pool: PgPool) {
     let admin = service.admin().await;
     let list = "GET /api/v1/admin/vendors?status=pending&expand=account";
     let listed = service.ask(list, &admin, Value::Null).await;
+    let found = "GET /api/v1/admin/accounts?email=owner@example.org";
+    let found = service.ask(found, &admin, Value::Null).await;
+    matches("account-for-admin.json", found.expect(StatusCode::OK));
     matches("vendors-expanded.json", listed.expect(StatusCode::OK));
     let approve = json!({ "status": "approved", "note": "Benvida" });
     let decided = service
@@ -97,14 +100,19 @@ async fn sign_up_answers_are_the_ones_in_the_contract(pool: PgPool) {
     let placed = service
         .ask(&format!("PUT /api/v1/preorders/{id}/reservation"), &buyer, wish)
         .await;
+    placed.expect(StatusCode::OK);
+    let sql = "UPDATE reservation SET number = 1"; // it is random
+    sqlx::query(sql).execute(&service.pool).await.unwrap();
+    let route = format!("GET /api/v1/preorders/{id}/reservation");
+    let placed = service.ask(&route, &buyer, Value::Null).await;
     matches("reservation.json", placed.expect(StatusCode::OK));
     let mine = service
         .ask("GET /api/v1/me/reservations?expand=preorder", &buyer, Value::Null)
         .await;
     matches("reservations-with-preorder.json", mine.expect(StatusCode::OK));
-    let route = format!("GET /api/v1/preorders/{id}/reservations?expand=buyer_account");
+    let route = format!("GET /api/v1/preorders/{id}/reservations");
     let theirs = service.ask(&route, &vendor, Value::Null).await;
-    matches("reservations-with-buyer.json", theirs.expect(StatusCode::OK));
+    matches("reservations-for-vendor.json", theirs.expect(StatusCode::OK));
 }
 
 #[sqlx::test(migrations = false)]
@@ -123,6 +131,10 @@ async fn notification_answers_are_the_ones_in_the_contract(pool: PgPool) {
         .ask(&format!("POST /api/v1/preorders/{id}/status"), &vendor, over)
         .await;
     ended.expect(StatusCode::OK);
+    // as if the units had been cut before
+    let sql = "INSERT INTO notification (account_id, kind, preorder_id, quantity, created_at) \
+               SELECT account_id, 'share_changed', preorder_id, 2, created_at FROM notification";
+    sqlx::query(sql).execute(&service.pool).await.unwrap();
     let list = service
         .ask("GET /api/v1/me/notifications?expand=preorder", &buyer, Value::Null)
         .await;

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:14.394680
-+ Revised: 	2026/12/24 16:39:05.371380
++ Revised: 	2026/12/25 17:55:32.548840
 */
 
 //! Who is told what, and which pushes go out.
@@ -80,13 +80,15 @@ async fn sign_up(service: &Service, buyer: &str, (id, quantity): (i64, i32)) -> 
     placed["id"].as_i64().unwrap()
 }
 
-async fn allocate(service: &Service, vendor: &str, (id, grants): (i64, &[(i64, i32)])) {
-    let grants: Vec<_> = grants
-        .iter()
-        .map(|(each, units)| json!({ "reservation": each, "quantity": units }))
-        .collect();
-    let route = format!("PUT /api/v1/preorders/{id}/allocation");
-    act(service, vendor, (route, json!({ "grants": grants }))).await;
+async fn share_out(service: &Service, vendor: &str, (id, limit): (i64, Option<i32>)) {
+    let route = format!("PUT /api/v1/preorders/{id}/sharing");
+    let done = service.ask(&route, vendor, json!({ "limit": limit })).await;
+    done.expect(StatusCode::NO_CONTENT);
+}
+
+async fn set_total(service: &Service, vendor: &str, (id, total): (i64, i32)) {
+    let route = format!("PATCH /api/v1/preorders/{id}");
+    act(service, vendor, (route, json!({ "total_quantity": total }))).await;
 }
 
 async fn register(service: &Service, token: &str, phone: &str) {
@@ -107,57 +109,105 @@ async fn unread(service: &Service, token: &str) -> i64 {
 async fn buyers_hear_what_they_got_and_where_it_is(pool: PgPool) {
     let service = Service::new(pool).await;
     let vendor = service.vendor("A Tenda").await;
-    let id = service.open(&vendor, json!({ "max_per_buyer": 4 })).await;
+    let terms = json!({ "max_per_buyer": 4, "total_quantity": 6 });
+    let id = service.open(&vendor, terms).await;
     let mut buyers = Vec::new();
-    for name in ["full", "part", "none", "gone"] {
+    for (name, quantity) in [("gone", 1), ("full", 3), ("part", 4), ("none", 4)] {
         let token = service.someone(&format!("{name}@example.org")).await;
-        let reservation = sign_up(&service, &token, (id, 4)).await;
+        let reservation = sign_up(&service, &token, (id, quantity)).await;
         buyers.push((token, reservation));
     }
     step(&service, &vendor, (id, "closed")).await;
-    let grants = [(buyers[0].1, 4), (buyers[1].1, 2), (buyers[2].1, 0), (buyers[3].1, 1)];
-    allocate(&service, &vendor, (id, &grants)).await;
-    allocate(&service, &vendor, (id, &grants)).await;
+    share_out(&service, &vendor, (id, None)).await;
+    share_out(&service, &vendor, (id, None)).await;
     let route = format!("POST /api/v1/preorders/{id}/reservations/bulk-status");
-    let body = json!({ "reservations": [buyers[3].1], "status": "cancelled_by_vendor" });
-    act(&service, &vendor, (route, body)).await;
+    let body = json!({ "reservations": [buyers[0].1], "status": "cancelled_by_vendor" });
+    let done = service.ask(&route, &vendor, body).await;
+    done.expect(StatusCode::NO_CONTENT);
     step(&service, &vendor, (id, "ordered")).await;
+    set_total(&service, &vendor, (id, 2)).await;
     step(&service, &vendor, (id, "arrived")).await;
     step(&service, &vendor, (id, "cancelled")).await;
     let expected: [&[&str]; 4] = [
-        &["preorder_cancelled", "arrived", "ordered", "granted"],
-        &["preorder_cancelled", "arrived", "ordered", "granted_partly"],
+        &["sign_up_cancelled", "granted"],
+        &["preorder_cancelled", "arrived", "share_changed", "ordered", "granted"],
+        // the unit that was free, and then none
+        &[
+            "preorder_cancelled",
+            "share_changed",
+            "ordered",
+            "share_changed",
+            "granted_partly",
+        ],
         &["preorder_cancelled", "refused"],
-        &["sign_up_cancelled", "granted_partly"],
     ];
     for ((token, _), expected) in buyers.iter().zip(expected) {
         assert_eq!(service.told(token).await, expected);
     }
     assert!(service.told(&vendor).await.is_empty(), "the vendor did all that");
+    let list = service
+        .ask("GET /api/v1/me/notifications", &buyers[2].0, Value::Null)
+        .await;
+    let list = list.expect(StatusCode::OK);
+    let quantities: Vec<_> = list["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|each| &each["quantity"])
+        .collect();
+    assert_eq!(
+        quantities,
+        [&Value::Null, &json!(0), &Value::Null, &json!(3), &Value::Null]
+    );
 }
 
 #[sqlx::test(migrations = false)]
-async fn vendors_hear_what_happens_without_them(pool: PgPool) {
+async fn vendors_hear_what_happens_without_them_and_nothing_of_priority(pool: PgPool) {
     let service = Service::new(pool).await;
     let vendor = service.vendor("A Tenda").await;
-    let id = service.open(&vendor, json!({ "total_quantity": 1 })).await;
+    let id = service.open(&vendor, json!({ "total_quantity": 2 })).await;
     let buyer = service.someone("buyer@example.org").await;
-    let reservation = sign_up(&service, &buyer, (id, 1)).await;
+    sign_up(&service, &buyer, (id, 1)).await;
     service.wait(Duration::days(7));
     worker(&service, &Arc::default()).round().await.unwrap();
-    allocate(&service, &vendor, (id, &[(reservation, 1)])).await;
     let late = service.someone("late@example.org").await;
     let sql = "UPDATE account SET kind = 'priority' WHERE email = 'late@example.org'";
     sqlx::query(sql).execute(&service.pool).await.unwrap();
     sign_up(&service, &late, (id, 1)).await;
-    act(
-        &service,
-        &buyer,
-        (format!("POST /api/v1/preorders/{id}/reservation/decline"), Value::Null),
-    )
-    .await;
-    let expected = ["declined", "over_stock", "late_priority", "sign_ups_closed"];
-    assert_eq!(service.told(&vendor).await, expected);
+    share_out(&service, &vendor, (id, None)).await;
+    let route = format!("POST /api/v1/preorders/{id}/reservation/decline");
+    act(&service, &buyer, (route, Value::Null)).await;
+    assert_eq!(service.told(&vendor).await, ["declined", "sign_ups_closed"]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_the_old_rules_told_goes_when_the_server_is_brought_up_to_date(pool: PgPool) {
+    let service = Service::new(pool).await;
+    let vendor = service.vendor("A Tenda").await;
+    let id = service.open(&vendor, json!({})).await;
+    let buyer = service.someone("buyer@example.org").await;
+    sign_up(&service, &buyer, (id, 1)).await;
+    let before = "ALTER TABLE preorder DROP COLUMN share_limit, DROP COLUMN is_shared_out; \
+                  ALTER TABLE notification DROP COLUMN quantity; \
+                  ALTER TABLE reservation DROP COLUMN number; \
+                  UPDATE preorder SET status = 'closed'; \
+                  UPDATE reservation SET status = 'granted', granted_quantity = 1; \
+                  INSERT INTO notification (account_id, kind, created_at) \
+                  SELECT id, unnest(ARRAY['over_stock', 'late_priority']), now() FROM account; \
+                  INSERT INTO push_opt_out (account_id, kind) SELECT id, 'over_stock' FROM account";
+    let migration = include_str!("../../../../../migrations/0006_sharing.sql");
+    for sql in [before, migration] {
+        sqlx::raw_sql(sql).execute(&service.pool).await.unwrap();
+    }
+    assert!(service.told(&vendor).await.is_empty());
+    let muted = service.ask("GET /api/v1/me/push-opt-outs", &vendor, Value::Null).await;
+    assert_eq!(muted.expect(StatusCode::OK), json!({ "kinds": [] }));
+    let route = format!("GET /api/v1/preorders/{id}");
+    let shown = service.ask(&route, &vendor, Value::Null).await.expect(StatusCode::OK);
+    assert_eq!(
+        (&shown["granted_quantity"], &shown["sharing"]),
+        (&json!(1), &json!({ "limit": null }))
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -204,17 +254,12 @@ async fn admins_hear_of_applications_and_owners_of_decisions(pool: PgPool) {
 async fn a_refused_change_tells_nobody(pool: PgPool) {
     let service = Service::new(pool).await;
     let vendor = service.vendor("A Tenda").await;
-    let id = service
-        .open(&vendor, json!({ "total_quantity": 1, "max_per_buyer": 2 }))
-        .await;
+    let id = service.open(&vendor, json!({})).await;
     let buyer = service.someone("buyer@example.org").await;
-    let reservation = sign_up(&service, &buyer, (id, 2)).await;
-    step(&service, &vendor, (id, "closed")).await;
-    let grants = json!({ "grants": [{ "reservation": reservation, "quantity": 2 }] });
-    let over = service
-        .ask(&format!("PUT /api/v1/preorders/{id}/allocation"), &vendor, grants)
-        .await;
-    over.refused(StatusCode::CONFLICT, "over_stock");
+    sign_up(&service, &buyer, (id, 1)).await;
+    let route = format!("PUT /api/v1/preorders/{id}/sharing");
+    let early = service.ask(&route, &vendor, json!({ "limit": null })).await;
+    early.refused(StatusCode::CONFLICT, "wrong_preorder_status");
     assert!(service.told(&buyer).await.is_empty());
 }
 

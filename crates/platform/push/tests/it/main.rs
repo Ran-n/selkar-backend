@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.808788
-+ Revised: 	2026/12/24 16:39:05.648835
++ Revised: 	2026/12/25 17:55:33.380073
 */
 
 //! Pushes against a stand-in for Google and Firebase. `key.der` was made for these tests and opens nothing.
@@ -35,6 +35,7 @@ fn push(preorder: Option<(i64, String)>) -> Push {
         token: "phone".into(),
         account: AccountId(3),
         kind: NotificationKind::Arrived,
+        quantity: preorder.as_ref().map(|_| 2),
         preorder,
         attempts: 0,
     }
@@ -57,7 +58,9 @@ async fn pushes_carry_no_text_and_share_one_key() {
     assert_eq!(firebase.send(&push(Some((7, "Caixa".into())))).await, Ok(()));
     assert_eq!(firebase.send(&push(None)).await, Ok(()));
     let asked = server.received_requests().await.unwrap();
-    let data = json!({ "notification": "5", "account": "3", "kind": "arrived", "preorder": "7", "title": "Caixa" });
+    let data = json!({
+        "notification": "5", "account": "3", "kind": "arrived", "preorder": "7", "title": "Caixa", "quantity": "2"
+    });
     let message =
         json!({ "message": { "token": "phone", "data": data, "android": { "priority": "high", "ttl": "86400s" } } });
     assert_eq!(asked[1].body_json::<Value>().unwrap(), message);

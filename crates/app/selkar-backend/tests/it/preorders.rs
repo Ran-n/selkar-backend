@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.689124
-+ Revised: 	2026/12/24 15:31:18.462515
++ Revised: 	2026/12/25 17:55:32.586819
 */
 
 //! Preorders: who writes, sees and moves them, and what can change when.
@@ -181,16 +181,19 @@ async fn edits_keep_what_is_not_sent_and_empty_what_is_null(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_closed_total_only_goes_up(pool: PgPool) {
+async fn the_total_changes_until_the_units_arrive(pool: PgPool) {
     let service = Service::new(pool).await;
     let vendor = service.vendor("A Tenda").await;
     let id = service.open(&vendor, json!({ "total_quantity": 40 })).await;
     let to = |total: i64| (id, json!({ "total_quantity": total }));
     edit(&service, &vendor, to(30)).await.expect(StatusCode::OK);
     step(&service, &vendor, (id, "closed")).await.expect(StatusCode::OK);
-    let lower = edit(&service, &vendor, to(29)).await;
-    lower.refused(StatusCode::CONFLICT, "not_editable");
-    edit(&service, &vendor, to(31)).await.expect(StatusCode::OK);
+    for (status, total) in [("ordered", 29), ("arrived", 31)] {
+        edit(&service, &vendor, to(total)).await.expect(StatusCode::OK);
+        step(&service, &vendor, (id, status)).await.expect(StatusCode::OK);
+    }
+    let late = edit(&service, &vendor, to(32)).await;
+    late.refused(StatusCode::CONFLICT, "not_editable");
 }
 
 #[sqlx::test(migrations = false)]
@@ -215,7 +218,7 @@ async fn only_the_vendor_sees_a_draft_and_changes_a_preorder(pool: PgPool) {
     let theirs = edit(&service, &other, (id, json!({ "title": "Miña" }))).await;
     theirs.refused(StatusCode::FORBIDDEN, "forbidden");
     let seen = read(&service, &other, id).await.expect(StatusCode::OK);
-    assert!(seen.get("over_stock_quantity").is_none() && seen.get("next_statuses").is_none());
+    assert!(seen.get("next_statuses").is_none());
     step(&service, "", (id, "closed"))
         .await
         .refused(StatusCode::UNAUTHORIZED, "signed_out");

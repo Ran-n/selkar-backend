@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:54.200657
-+ Revised: 	2026/12/24 16:39:05.400086
++ Revised: 	2026/12/25 17:55:32.663384
 */
 
 //! Accounts, passwords and sessions: what is valid, how long a sign-in lasts, and what the store and
@@ -32,7 +32,7 @@ pub enum AccountKind {
     /// Gets what the vendor grants.
     #[default]
     Standard,
-    /// Always gets its units, however late it signs up.
+    /// The first to get units and the last to lose them.
     Priority,
 }
 
@@ -55,7 +55,7 @@ impl AccountKind {
     }
 }
 
-/// An account, as its owner and the admins see it.
+/// An account. Written out it is as its owner sees it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Account {
     /// Its number.
@@ -64,7 +64,8 @@ pub struct Account {
     pub email: String,
     /// The name others see.
     pub display_name: String,
-    /// Its type.
+    /// Its type. Only admins are told.
+    #[serde(skip_serializing)]
     pub kind: AccountKind,
     /// Whether it may approve vendors and change account types.
     pub is_admin: bool,

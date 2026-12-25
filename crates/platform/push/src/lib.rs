@@ -1,11 +1,11 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.689570
-+ Revised: 	2026/12/24 16:39:05.616456
++ Revised: 	2026/12/25 17:55:33.330157
 */
 
-//! Pushes to Android phones through Firebase Cloud Messaging's HTTP v1 API. A push carries what happened and the
-//! preorder's title, never a finished text: the app writes it in the person's language.
+//! Pushes to Android phones through Firebase Cloud Messaging's HTTP v1 API. A push carries what happened, the
+//! preorder's title and a number of units, never a finished text: the app writes it in the person's language.
 
 mod credentials;
 
@@ -122,6 +122,9 @@ fn message(push: &Push) -> Value {
     if let Some((id, title)) = &push.preorder {
         data["preorder"] = json!(id.to_string());
         data["title"] = json!(title);
+    }
+    if let Some(quantity) = push.quantity {
+        data["quantity"] = json!(quantity.to_string());
     }
     json!({ "message": { "token": push.token, "data": data, "android": android } })
 }

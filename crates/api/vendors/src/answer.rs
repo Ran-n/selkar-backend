@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.884215
-+ Revised: 	2026/12/24 14:17:57.066802
++ Revised: 	2026/12/25 17:55:32.336154
 */
 
 //! A vendor as its owner and the admins see it.
@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use selkar_backend_accounts::{Account, AccountId};
-use selkar_backend_api_shared::{ApiError, AppState, Expand};
+use selkar_backend_api_shared::{ApiError, AppState, Expand, WholeAccount};
 use selkar_backend_vendors::{Vendor, VendorStatus};
 use serde::Serialize;
 use time::OffsetDateTime;
@@ -17,9 +17,20 @@ use time::OffsetDateTime;
 /// The owner: a number, or the whole account when it was asked for.
 #[derive(Serialize)]
 #[serde(untagged)]
-enum Owner {
+pub(crate) enum Owner {
     Id(AccountId),
-    Whole(Box<Account>),
+    ForAdmin(Box<WholeAccount>),
+    ForItself(Box<Account>),
+}
+
+impl Owner {
+    pub(crate) fn for_admin(account: Account) -> Self {
+        Self::ForAdmin(Box::new(account.into()))
+    }
+
+    pub(crate) fn for_itself(account: Account) -> Self {
+        Self::ForItself(Box::new(account))
+    }
 }
 
 /// Everything, with where the application stands.
@@ -49,8 +60,12 @@ impl From<Vendor> for OwnVendor {
     }
 }
 
-/// The vendors, with their accounts in one more query when they were asked for.
-pub(crate) async fn shown(state: &AppState, vendors: Vec<Vendor>, expand: &Expand) -> Result<Vec<OwnVendor>, ApiError> {
+/// The vendors, with their accounts in one more query when they were asked for, told as `owner` does.
+pub(crate) async fn shown(
+    state: &AppState,
+    (vendors, owner): (Vec<Vendor>, fn(Account) -> Owner),
+    expand: &Expand,
+) -> Result<Vec<OwnVendor>, ApiError> {
     let mut accounts = HashMap::new();
     if expand.wants("account") {
         let found = state
@@ -64,7 +79,7 @@ pub(crate) async fn shown(state: &AppState, vendors: Vec<Vendor>, expand: &Expan
         let shown = OwnVendor::from(vendor);
         match whole {
             Some(account) => OwnVendor {
-                account: Owner::Whole(Box::new(account)),
+                account: owner(account),
                 ..shown
             },
             None => shown,

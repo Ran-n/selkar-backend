@@ -1,20 +1,20 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:11.625378
-+ Revised: 	2026/12/24 16:39:05.582646
++ Revised: 	2026/12/25 17:55:33.219286
 */
 
 //! Sign-ups in PostgreSQL. Every change locks the preorder's row first, so changes to one preorder queue up.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use selkar_backend_accounts::{AccountId, AccountKind, StoreError};
 use selkar_backend_health::Later;
 use selkar_backend_notifications::{Notice, NotificationKind};
-use selkar_backend_preorders::{Preorder, PreorderStatus};
+use selkar_backend_preorders::{Preorder, PreorderStatus, Sharing};
 use selkar_backend_reservations::{
-    Grant, Leave, Outcome, Place, Reservation, ReservationError, ReservationStatus, ReservationStore, Settle, SignUp,
-    Tally, allocation, may_leave, place,
+    Door, Grant, Leave, Outcome, Place, Reservation, ReservationError, ReservationStatus, ReservationStore, Settle,
+    SignUp, Tally, may_leave, may_share_out, place, shares,
 };
 use selkar_backend_vendors::Page;
 use sqlx::{PgConnection, PgTransaction};
@@ -29,6 +29,7 @@ const LIVE: &str = "status IN ('requested', 'granted', 'refused', 'collected')";
 #[derive(sqlx::FromRow)]
 struct ReservationRow {
     id: i64,
+    number: i64,
     preorder_id: i64,
     buyer_account_id: i64,
     requested_quantity: i32,
@@ -40,6 +41,14 @@ struct ReservationRow {
     updated_at: OffsetDateTime,
 }
 
+/// A sign-up with its buyer's name.
+#[derive(sqlx::FromRow)]
+struct Named {
+    #[sqlx(flatten)]
+    reservation: ReservationRow,
+    display_name: String,
+}
+
 impl TryFrom<ReservationRow> for Reservation {
     type Error = StoreError;
 
@@ -48,6 +57,7 @@ impl TryFrom<ReservationRow> for Reservation {
             .ok_or_else(|| StoreError::Failed(format!("unknown sign-up status {:?}", row.status)))?;
         Ok(Self {
             id: row.id,
+            number: row.number,
             preorder: row.preorder_id,
             buyer: AccountId(row.buyer_account_id),
             requested: row.requested_quantity,
@@ -89,25 +99,18 @@ async fn kind(connection: &mut PgConnection, account: AccountId) -> Result<Accou
 }
 
 async fn write(change: &mut PgConnection, sign_up: SignUp, place: Place) -> Result<Reservation, StoreError> {
-    let status = if place.granted.is_some() {
-        ReservationStatus::Granted
-    } else {
-        ReservationStatus::Requested
-    };
     let sql = format!(
-        "INSERT INTO reservation (preorder_id, buyer_account_id, requested_quantity, granted_quantity, had_priority, \
-         status, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $7) \
+        "INSERT INTO reservation (preorder_id, buyer_account_id, requested_quantity, had_priority, status, \
+         created_at, updated_at) VALUES ($1, $2, $3, $4, 'requested', $5, $5) \
          ON CONFLICT (preorder_id, buyer_account_id) WHERE {LIVE} DO UPDATE SET \
-         requested_quantity = excluded.requested_quantity, granted_quantity = excluded.granted_quantity, \
-         had_priority = excluded.had_priority, status = excluded.status, updated_at = excluded.updated_at RETURNING *"
+         requested_quantity = excluded.requested_quantity, had_priority = excluded.had_priority, \
+         updated_at = excluded.updated_at RETURNING *"
     );
     let row: ReservationRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(sign_up.preorder)
         .bind(sign_up.buyer.0)
         .bind(place.requested)
-        .bind(place.granted)
         .bind(place.had_priority)
-        .bind(status.as_str())
         .bind(sign_up.at)
         .fetch_one(change)
         .await
@@ -169,26 +172,30 @@ pub(crate) async fn cancel_all(
 async fn tell_vendor(
     change: &mut PgConnection,
     preorder: &Preorder,
-    (kinds, at): (Vec<NotificationKind>, OffsetDateTime),
+    (kind, at): (NotificationKind, OffsetDateTime),
 ) -> Result<(), StoreError> {
     let query = sqlx::query_scalar("SELECT account_id FROM vendor WHERE id = $1").bind(preorder.vendor);
     let account = AccountId(query.fetch_one(&mut *change).await.map_err(store_error)?);
-    let preorder = Some(preorder.id);
-    let notices: Vec<_> = kinds
-        .into_iter()
-        .map(|kind| Notice {
-            account,
-            kind,
-            preorder,
-        })
-        .collect();
-    notify(change, &notices, at).await
+    let notice = Notice {
+        account,
+        kind,
+        preorder: Some(preorder.id),
+        quantity: None,
+    };
+    notify(change, &[notice], at).await
 }
 
-/// Tells each buyer what became of their sign-up.
-async fn tell_buyers(change: &mut PgConnection, changed: &[Reservation], at: OffsetDateTime) -> Result<(), StoreError> {
+/// Tells each buyer what became of their sign-up. `told` are the ones whose buyers knew of a share already: they are
+/// told the new number.
+async fn tell_buyers(
+    change: &mut PgConnection,
+    changed: &[Reservation],
+    (told, at): (&HashSet<i64>, OffsetDateTime),
+) -> Result<(), StoreError> {
     let notice = |each: &Reservation| {
+        let is_new_share = told.contains(&each.id) && each.status.is_open();
         let kind = match each.status {
+            _ if is_new_share => NotificationKind::ShareChanged,
             ReservationStatus::Granted if each.granted == Some(each.requested) => NotificationKind::Granted,
             ReservationStatus::Granted => NotificationKind::GrantedPartly,
             ReservationStatus::Refused => NotificationKind::Refused,
@@ -199,21 +206,36 @@ async fn tell_buyers(change: &mut PgConnection, changed: &[Reservation], at: Off
             account: each.buyer,
             kind,
             preorder: Some(each.preorder),
+            quantity: each.granted.filter(|_| is_new_share),
         })
     };
     let notices: Vec<_> = changed.iter().filter_map(notice).collect();
     notify(change, &notices, at).await
 }
 
-/// The units granted beyond the preorder's total.
-async fn over(change: &mut PgConnection, preorder: &Preorder) -> Result<i64, StoreError> {
+/// Works the shares out again after something they follow from changed, and tells whoever's share is another now. Nothing
+/// happens before the vendor has shared out the units, or once these have arrived.
+pub(crate) async fn share_again(
+    change: &mut PgConnection,
+    preorder: &Preorder,
+    at: OffsetDateTime,
+) -> Result<Vec<Reservation>, StoreError> {
+    let is_settled = !matches!(preorder.status, PreorderStatus::Closed | PreorderStatus::Ordered);
+    let Some(sharing) = preorder.sharing.filter(|_| !is_settled) else {
+        return Ok(Vec::new());
+    };
     let held = held(change, preorder.id).await?;
-    let granted = held.iter().filter_map(|each| each.granted).map(i64::from).sum();
-    Ok(Tally {
-        granted,
-        ..Tally::default()
-    }
-    .over(preorder.terms.total_quantity))
+    let told = held.iter().filter(|each| each.granted.is_some()).map(|each| each.id);
+    let told = told.collect();
+    let changed = grant(change, &shares(preorder.terms.total_quantity, sharing, &held), at).await?;
+    tell_buyers(change, &changed, (&told, at)).await?;
+    Ok(changed)
+}
+
+async fn write_sharing(change: &mut PgConnection, id: i64, sharing: Sharing) -> Result<(), StoreError> {
+    let query = sqlx::query("UPDATE preorder SET is_shared_out = true, share_limit = $2 WHERE id = $1");
+    let query = query.bind(id).bind(sharing.limit);
+    query.execute(change).await.map(|_| ()).map_err(store_error)
 }
 
 impl Database {
@@ -243,21 +265,16 @@ impl ReservationStore for Database {
             };
             let kind = kind(&mut change, sign_up.buyer).await?;
             let before = live(&mut change, preorder.id, sign_up.buyer).await?;
-            let limits = (preorder.status, preorder.terms.max_per_buyer);
-            let place = match place(limits, kind, before.as_ref(), sign_up.quantity) {
+            let door = Door {
+                status: preorder.status,
+                max_per_buyer: preorder.terms.max_per_buyer,
+                is_shared_out: preorder.sharing.is_some(),
+            };
+            let place = match place(door, kind, before.as_ref(), sign_up.quantity) {
                 Ok(place) => place,
                 Err(error) => return Ok(Err(error)),
             };
-            let over_before = over(&mut change, &preorder).await?;
             let written = write(&mut change, sign_up, place).await?;
-            // asking again for the units it already has is no news
-            if place.granted > before.as_ref().and_then(|before| before.granted) {
-                let mut kinds = vec![NotificationKind::LatePriority];
-                if over_before == 0 && over(&mut change, &preorder).await? > 0 {
-                    kinds.push(NotificationKind::OverStock);
-                }
-                tell_vendor(&mut change, &preorder, (kinds, sign_up.at)).await?;
-            }
             change.commit().await.map_err(store_error)?;
             Ok(Ok(written))
         })
@@ -281,32 +298,25 @@ impl ReservationStore for Database {
             };
             let ended = end(&mut change, vec![before.id], (status, None, at)).await?;
             if how == Leave::Decline {
-                tell_vendor(&mut change, &preorder, (vec![NotificationKind::Declined], at)).await?;
+                tell_vendor(&mut change, &preorder, (NotificationKind::Declined, at)).await?;
+                share_again(&mut change, &preorder, at).await?;
             }
             change.commit().await.map_err(store_error)?;
             Ok(ended.into_iter().next().ok_or(ReservationError::Missing))
         })
     }
 
-    fn allocate(&self, preorder: i64, grants: Vec<Grant>, now: OffsetDateTime) -> Later<'_, Outcome<Vec<Reservation>>> {
+    fn share_out(&self, preorder: i64, sharing: Sharing, now: OffsetDateTime) -> Later<'_, Outcome<Vec<Reservation>>> {
         Box::pin(async move {
-            let Some((mut change, preorder)) = self.holding(preorder, now).await? else {
+            let Some((mut change, mut preorder)) = self.holding(preorder, now).await? else {
                 return Ok(Err(ReservationError::Missing));
             };
-            if preorder.status != PreorderStatus::Closed {
-                return Ok(Err(ReservationError::OnlyWhile(PreorderStatus::Closed)));
+            if let Err(error) = may_share_out(preorder.status, sharing) {
+                return Ok(Err(error));
             }
-            let held = held(&mut change, preorder.id).await?;
-            let grants = match allocation(preorder.terms.total_quantity, &held, &grants) {
-                Ok(grants) => grants,
-                Err(error) => return Ok(Err(error)),
-            };
-            let over_before = over(&mut change, &preorder).await?;
-            let changed = grant(&mut change, &grants, now).await?;
-            tell_buyers(&mut change, &changed, now).await?;
-            if over_before == 0 && over(&mut change, &preorder).await? > 0 {
-                tell_vendor(&mut change, &preorder, (vec![NotificationKind::OverStock], now)).await?;
-            }
+            write_sharing(&mut change, preorder.id, sharing).await?;
+            preorder.sharing = Some(sharing);
+            let changed = share_again(&mut change, &preorder, now).await?;
             change.commit().await.map_err(store_error)?;
             Ok(Ok(changed))
         })
@@ -317,13 +327,13 @@ impl ReservationStore for Database {
             let Some((mut change, preorder)) = self.holding(preorder, settle.at).await? else {
                 return Ok(Err(ReservationError::Missing));
             };
-            let sql = "SELECT * FROM reservation WHERE preorder_id = $1 AND id = ANY($2)";
+            let sql = "SELECT * FROM reservation WHERE preorder_id = $1 AND number = ANY($2)";
             let query = sqlx::query_as(sql).bind(preorder.id).bind(&settle.reservations);
             let found = all(query.fetch_all(&mut *change).await.map_err(store_error)?)?;
             if !settle
                 .reservations
                 .iter()
-                .all(|id| found.iter().any(|each| each.id == *id))
+                .all(|number| found.iter().any(|each| each.number == *number))
             {
                 return Ok(Err(ReservationError::Missing));
             }
@@ -332,8 +342,12 @@ impl ReservationStore for Database {
                 return Ok(Err(error));
             }
             let how = (settle.status(), settle.note, settle.at);
-            let ended = end(&mut change, settle.reservations, how).await?;
-            tell_buyers(&mut change, &ended, settle.at).await?;
+            let ids = found.iter().map(|each| each.id).collect();
+            let ended = end(&mut change, ids, how).await?;
+            tell_buyers(&mut change, &ended, (&HashSet::new(), settle.at)).await?;
+            if !settle.is_collected {
+                share_again(&mut change, &preorder, settle.at).await?;
+            }
             change.commit().await.map_err(store_error)?;
             Ok(Ok(ended))
         })
@@ -347,14 +361,23 @@ impl ReservationStore for Database {
     }
 
     fn reservations_by(&self, buyer: AccountId, page: Page) -> Later<'_, Result<Vec<Reservation>, StoreError>> {
-        let sql = "SELECT * FROM reservation WHERE buyer_account_id = $1 AND ($2 = 0 OR id < $2) \
-                   ORDER BY id DESC LIMIT $3";
+        let sql = "SELECT * FROM reservation WHERE buyer_account_id = $1 AND ($2 = 0 OR id < \
+                   (SELECT id FROM reservation WHERE number = $2 AND buyer_account_id = $1)) ORDER BY id DESC LIMIT $3";
         Box::pin(self.page_of(sql, buyer.0, page))
     }
 
-    fn reservations_for(&self, preorder: i64, page: Page) -> Later<'_, Result<Vec<Reservation>, StoreError>> {
-        let sql = "SELECT * FROM reservation WHERE preorder_id = $1 AND id > $2 ORDER BY id LIMIT $3";
-        Box::pin(self.page_of(sql, preorder, page))
+    fn reservations_for(&self, preorder: i64, page: Page) -> Later<'_, Result<Vec<(Reservation, String)>, StoreError>> {
+        Box::pin(async move {
+            let sql = "WITH named AS (SELECT reservation.*, display_name, \
+                       lower(display_name COLLATE \"und-x-icu\") COLLATE \"und-x-icu\" AS place \
+                       FROM reservation JOIN account ON account.id = buyer_account_id WHERE preorder_id = $1) \
+                       SELECT * FROM named WHERE $2 = 0 OR (place, number) > \
+                       (SELECT place, number FROM named WHERE number = $2) ORDER BY place, number LIMIT $3";
+            let query = sqlx::query_as(sql).bind(preorder).bind(page.after).bind(page.limit);
+            let rows: Vec<Named> = query.fetch_all(&self.pool).await.map_err(store_error)?;
+            let one = |named: Named| Ok((named.reservation.try_into()?, named.display_name));
+            rows.into_iter().map(one).collect()
+        })
     }
 
     fn tallies(&self, preorders: Vec<i64>) -> Later<'_, Result<HashMap<i64, Tally>, StoreError>> {

@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:57.299075
-+ Revised: 	2026/12/24 17:56:02.460752
++ Revised: 	2026/12/25 17:55:33.469875
 -->
 
 # Design decisions
@@ -101,20 +101,33 @@ because people sign up on those terms.
 
 ## Changes to one preorder queue up
 
-Signing up, leaving, sharing out and moving a preorder all lock its row first. Two allocations at once can't both use
+Signing up, leaving, sharing out and moving a preorder all lock its row first. Two changes at once can't both use
 the last unit, and nobody can sign up in the middle of one.
 
-## Priority can go over the stock
+## The server works out who gets units
 
-The promise is that a priority account always gets its units. Taking them from a grant already made would break a promise
-to someone else, so the vendor gets more units instead. The rule holds for every vendor, and only an admin gives
-priority. A vendor can cancel a priority sign-up, for example when the buyer asks, but the account can sign up again at
-once.
+A vendor chooses between two ways, all that people asked for or a limit for each, and the shares follow from the way, the
+total and the sign-ups (`shares` in `crates/model/reservations`). A vendor may get more units later, or fewer, so the total
+can go either way until the units arrive, and the shares are worked out again each time. That can take units from someone
+who had them; they are told their new number. Shares written by hand couldn't follow a change without asking the vendor
+again about everyone.
+
+Under a limit units are given one at a time, so that a limit of 2 with too few units still reaches as many people as can
+be. Units that are left when everyone has theirs go to priority accounts alone; the rest stay with the vendor, who can
+raise the limit.
+
+## Only admins know who has priority
+
+A priority account is served first, so it gains first and loses last. Neither its owner nor the vendors are told: the
+type is only in the answers to admins. A preorder says whether whoever asks could sign up (`can_sign_up`), not why.
+
+Vendors would see it from the order people signed up in, so they don't get that either. Their list is by name and has no
+times, and answers call a sign-up by a random number: its own `id` counts up. The buyers' account numbers aren't there
+for the same reason.
 
 ## A collected sign-up still counts
 
-A buyer has one live sign-up per preorder, and a collected one is live, or a priority account could sign up again and get
-more than the maximum per buyer.
+A buyer has one live sign-up per preorder, and a collected one is live: it is still their sign-up, and their list says so. Its units aren't shared out again.
 
 ## Vendors don't see emails
 

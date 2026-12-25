@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.348526
-+ Revised: 	2026/12/24 16:39:05.550544
++ Revised: 	2026/12/25 17:55:33.127356
 */
 
 //! What people are told, in PostgreSQL. [`notify`] runs inside the change it tells about, so both happen or neither.
@@ -42,9 +42,11 @@ pub(crate) async fn notify(
     let accounts: Vec<i64> = notices.iter().map(|notice| notice.account.0).collect();
     let kinds: Vec<&str> = notices.iter().map(|notice| notice.kind.as_str()).collect();
     let preorders: Vec<Option<i64>> = notices.iter().map(|notice| notice.preorder).collect();
-    let sql = "WITH told AS (INSERT INTO notification (account_id, kind, preorder_id, created_at) \
-               SELECT account, kind, preorder, $4 FROM unnest($1::bigint[], $2::text[], $3::bigint[]) \
-               AS new (account, kind, preorder) RETURNING id, account_id, kind) \
+    let quantities: Vec<Option<i32>> = notices.iter().map(|notice| notice.quantity).collect();
+    let sql = "WITH told AS (INSERT INTO notification (account_id, kind, preorder_id, quantity, created_at) \
+               SELECT account, kind, preorder, quantity, $4 \
+               FROM unnest($1::bigint[], $2::text[], $3::bigint[], $6::integer[]) \
+               AS new (account, kind, preorder, quantity) RETURNING id, account_id, kind) \
                INSERT INTO push_delivery (notification_id, push_device_id, next_attempt_at) \
                SELECT told.id, push_device.id, $4 FROM told \
                JOIN session ON session.account_id = told.account_id AND session.last_used_at > $5 \
@@ -53,7 +55,7 @@ pub(crate) async fn notify(
                WHERE push_opt_out.account_id = told.account_id AND push_opt_out.kind = told.kind) \
                FOR KEY SHARE OF push_device"; // a phone signing out meanwhile must not fail the change
     let query = sqlx::query(sql).bind(accounts).bind(kinds).bind(preorders).bind(now);
-    let query = query.bind(now - PHONE_LIFETIME);
+    let query = query.bind(now - PHONE_LIFETIME).bind(quantities);
     query.execute(&mut *change).await.map_err(store_error)?;
     wake(change).await
 }
@@ -83,13 +85,21 @@ impl Database {
     }
 }
 
-type Entry = (i64, String, Option<i64>, OffsetDateTime, Option<OffsetDateTime>);
+type Entry = (
+    i64,
+    String,
+    Option<i64>,
+    Option<i32>,
+    OffsetDateTime,
+    Option<OffsetDateTime>,
+);
 
-fn entry((id, name, preorder, created_at, read_at): Entry) -> Result<Notification, StoreError> {
+fn entry((id, name, preorder, quantity, created_at, read_at): Entry) -> Result<Notification, StoreError> {
     Ok(Notification {
         id,
         kind: kind(&name)?,
         preorder,
+        quantity,
         created_at,
         read_at,
     })
@@ -98,7 +108,7 @@ fn entry((id, name, preorder, created_at, read_at): Entry) -> Result<Notificatio
 impl NotificationStore for Database {
     fn notifications(&self, account: AccountId, page: Page) -> Later<'_, Result<Vec<Notification>, StoreError>> {
         Box::pin(async move {
-            let sql = "SELECT id, kind, preorder_id, created_at, read_at FROM notification \
+            let sql = "SELECT id, kind, preorder_id, quantity, created_at, read_at FROM notification \
                        WHERE account_id = $1 AND ($2 = 0 OR id < $2) ORDER BY id DESC LIMIT $3";
             let query = sqlx::query_as(sql).bind(account.0).bind(page.after).bind(page.limit);
             let rows: Vec<Entry> = query.fetch_all(&self.pool).await.map_err(store_error)?;
@@ -166,17 +176,29 @@ impl NotificationStore for Database {
     }
 }
 
-type Due = (i64, i64, String, i64, String, Option<i64>, Option<String>, i32);
+#[derive(sqlx::FromRow)]
+struct Due {
+    id: i64,
+    notification_id: i64,
+    token: String,
+    account_id: i64,
+    kind: String,
+    preorder_id: Option<i64>,
+    title: Option<String>,
+    quantity: Option<i32>,
+    attempts: i32,
+}
 
-fn push((id, notification, token, account, name, preorder, title, attempts): Due) -> Result<Push, StoreError> {
+fn push(due: Due) -> Result<Push, StoreError> {
     Ok(Push {
-        id,
-        notification,
-        token,
-        account: AccountId(account),
-        kind: kind(&name)?,
-        preorder: preorder.zip(title),
-        attempts,
+        id: due.id,
+        notification: due.notification_id,
+        token: due.token,
+        account: AccountId(due.account_id),
+        kind: kind(&due.kind)?,
+        preorder: due.preorder_id.zip(due.title),
+        quantity: due.quantity,
+        attempts: due.attempts,
     })
 }
 
@@ -197,7 +219,7 @@ impl PushStore for Database {
                        WHERE push_delivery.id = due.id \
                        RETURNING push_delivery.id, notification_id, push_device_id, attempts) \
                        SELECT taken.id, notification_id, token, account_id, notification.kind, preorder_id, \
-                       preorder.title, attempts \
+                       preorder.title, quantity, attempts \
                        FROM taken JOIN push_device ON push_device.id = push_device_id \
                        JOIN notification ON notification.id = notification_id \
                        LEFT JOIN preorder ON preorder.id = preorder_id ORDER BY taken.id";

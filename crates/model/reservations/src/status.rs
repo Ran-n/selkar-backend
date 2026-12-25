@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:11.016070
-+ Revised: 	2026/12/24 14:47:10.379646
++ Revised: 	2026/12/25 17:55:33.080030
 */
 
 //! Where a sign-up stands, and what moves it.
@@ -83,7 +83,7 @@ pub enum Leave {
 /// What the vendor does with sign-ups one by one or many at once.
 #[derive(Clone, Debug)]
 pub struct Settle {
-    /// Which ones.
+    /// Which ones, by their random numbers.
     pub reservations: Vec<i64>,
     /// Collected, or cancelled by the vendor.
     pub is_collected: bool,

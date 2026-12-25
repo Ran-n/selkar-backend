@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:14.092593
-+ Revised: 	2026/12/24 15:27:14.092593
++ Revised: 	2026/12/25 17:55:31.164697
 */
 
 //! What the signed-in account is told: the list, marking it read, its phone, and the pushes it doesn't want.
@@ -13,7 +13,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json as Answer, Router};
 use selkar_backend_api_shared::{
-    ApiError, AppState, CurrentAccount, Expand, Json, Paging, PreorderShown, Query, preorders_shown,
+    ApiError, AppState, Asker, CurrentAccount, Expand, Json, Paging, PreorderShown, Query, preorders_shown,
 };
 use selkar_backend_notifications::{Notification, NotificationKind, Read};
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,7 @@ struct Shown {
     id: i64,
     kind: NotificationKind,
     preorder: Option<About>,
+    quantity: Option<i32>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
@@ -60,6 +61,7 @@ fn shown(entry: Notification, preorders: &HashMap<i64, PreorderShown>) -> Shown 
         id: entry.id,
         kind: entry.kind,
         preorder: entry.preorder.map(about),
+        quantity: entry.quantity,
         created_at: entry.created_at,
         read_at: entry.read_at,
     }
@@ -78,12 +80,8 @@ async fn list(
     if expand.wants("preorder") {
         let ids = entries.iter().filter_map(|entry| entry.preorder).collect();
         let found = state.preorders.preorders_numbered(ids, state.clock.now()).await?;
-        let own = state
-            .vendors
-            .vendor_of(session.account.id)
-            .await?
-            .map(|vendor| vendor.id);
-        let found = preorders_shown(&state, found, own, &expand).await?;
+        let asker = Asker::of(&state, Some(session.account.id)).await?;
+        let found = preorders_shown(&state, found, asker, &expand).await?;
         preorders.extend(found.into_iter().map(|preorder| (preorder.id(), preorder)));
     }
     let entries: Vec<_> = entries.into_iter().map(|entry| shown(entry, &preorders)).collect();

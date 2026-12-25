@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:55.848061
-+ Revised: 	2026/12/24 15:30:03.077488
++ Revised: 	2026/12/25 17:55:33.274772
 */
 
 //! Vendors in PostgreSQL. A decision locks the vendor's row, so two admins can't decide at once.
@@ -81,6 +81,7 @@ async fn tell_admins(change: &mut PgConnection, now: OffsetDateTime) -> Result<(
             account: AccountId(admin),
             kind,
             preorder: None,
+            quantity: None,
         })
         .collect();
     notify(change, &notices, now).await
@@ -98,6 +99,7 @@ async fn tell_owner(change: &mut PgConnection, owner: AccountId, decision: &Deci
         account: owner,
         kind,
         preorder: None,
+        quantity: None,
     };
     notify(change, &[notice], decision.at).await
 }

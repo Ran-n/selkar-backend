@@ -1,14 +1,15 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.332890
-+ Revised: 	2026/12/24 14:47:08.477747
++ Revised: 	2026/12/25 17:55:32.221975
 */
 
 //! A preorder as its vendor sees it, and as others do.
 
 use std::collections::HashMap;
 
-use selkar_backend_preorders::{Preorder, PreorderStatus, Terms};
+use selkar_backend_accounts::{AccountId, AccountKind};
+use selkar_backend_preorders::{Preorder, PreorderStatus, Sharing, Terms};
 use selkar_backend_reservations::Tally;
 use serde::Serialize;
 use time::OffsetDateTime;
@@ -26,8 +27,8 @@ enum Seller {
 /// What only the vendor is told.
 #[derive(Clone, Serialize)]
 struct ForOwner {
-    /// Units to get beyond the total, because priority accounts always get theirs.
-    over_stock_quantity: i64,
+    /// How the units are shared out, once they are.
+    sharing: Option<Sharing>,
     /// Where it can go from here.
     next_statuses: &'static [PreorderStatus],
 }
@@ -42,6 +43,8 @@ pub struct PreorderShown {
     status: PreorderStatus,
     requested_quantity: i64,
     granted_quantity: i64,
+    /// Whether whoever asks could sign up now.
+    can_sign_up: bool,
     #[serde(flatten)]
     for_owner: Option<ForOwner>,
     #[serde(with = "time::serde::rfc3339")]
@@ -58,10 +61,40 @@ impl PreorderShown {
     }
 }
 
-/// `preorder` as the vendor numbered `own` sees it, or as others do.
-fn one(preorder: Preorder, own: Option<i64>, tally: Tally) -> PreorderShown {
-    let for_owner = (own == Some(preorder.vendor)).then(|| ForOwner {
-        over_stock_quantity: tally.over(preorder.terms.total_quantity),
+/// Whoever asks about preorders.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Asker {
+    /// The number of their shop.
+    shop: Option<i64>,
+    has_priority: bool,
+}
+
+impl Asker {
+    /// What there is to know about `viewer`.
+    pub async fn of(state: &AppState, viewer: Option<AccountId>) -> Result<Self, ApiError> {
+        let Some(account) = viewer else {
+            return Ok(Self::default());
+        };
+        let shop = state.vendors.vendor_of(account).await?;
+        let found = state.accounts.accounts(vec![account]).await?;
+        Ok(Self {
+            shop: shop.map(|shop| shop.id),
+            has_priority: found.iter().any(|found| found.kind == AccountKind::Priority),
+        })
+    }
+
+    /// Whether they could sign up for `preorder` now. Nobody is told why.
+    fn can_sign_up(self, preorder: &Preorder) -> bool {
+        let is_late = self.has_priority && preorder.status == PreorderStatus::Closed && preorder.sharing.is_none();
+        self.shop != Some(preorder.vendor) && (preorder.status == PreorderStatus::Open || is_late)
+    }
+}
+
+/// `preorder` as `asker` sees it.
+fn one(preorder: Preorder, asker: Asker, tally: Tally) -> PreorderShown {
+    let can_sign_up = asker.can_sign_up(&preorder);
+    let for_owner = (asker.shop == Some(preorder.vendor)).then(|| ForOwner {
+        sharing: preorder.sharing,
         next_statuses: preorder.status.next(),
     });
     PreorderShown {
@@ -71,6 +104,7 @@ fn one(preorder: Preorder, own: Option<i64>, tally: Tally) -> PreorderShown {
         status: preorder.status,
         requested_quantity: tally.requested,
         granted_quantity: tally.granted,
+        can_sign_up,
         for_owner,
         created_at: preorder.created_at,
         updated_at: preorder.updated_at,
@@ -81,7 +115,7 @@ fn one(preorder: Preorder, own: Option<i64>, tally: Tally) -> PreorderShown {
 pub async fn preorders_shown(
     state: &AppState,
     preorders: Vec<Preorder>,
-    own: Option<i64>,
+    asker: Asker,
     expand: &Expand,
 ) -> Result<Vec<PreorderShown>, ApiError> {
     let mut vendors = HashMap::new();
@@ -97,7 +131,7 @@ pub async fn preorders_shown(
     let shown = preorders.into_iter().map(|preorder| {
         let tally = tallies.get(&preorder.id).copied().unwrap_or_default();
         let whole = vendors.get(&preorder.vendor).cloned();
-        let shown = one(preorder, own, tally);
+        let shown = one(preorder, asker, tally);
         match whole {
             Some(vendor) => PreorderShown {
                 vendor: Seller::Whole(vendor.into()),
@@ -113,6 +147,9 @@ pub async fn preorders_shown(
 pub async fn own_preorder(state: &AppState, preorder: Preorder) -> Result<PreorderShown, ApiError> {
     let tallies = state.reservations.tallies(vec![preorder.id]).await?;
     let tally = tallies.get(&preorder.id).copied().unwrap_or_default();
-    let own = Some(preorder.vendor);
-    Ok(one(preorder, own, tally))
+    let asker = Asker {
+        shop: Some(preorder.vendor),
+        ..Asker::default()
+    };
+    Ok(one(preorder, asker, tally))
 }

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:14.767475
-+ Revised: 	2026/12/24 15:27:14.767475
++ Revised: 	2026/12/25 17:55:32.697812
 */
 
 //! The things people are told about.
@@ -18,6 +18,8 @@ pub enum NotificationKind {
     GrantedPartly,
     /// A buyer gets none.
     Refused,
+    /// A buyer gets another number of units than they were told before.
+    ShareChanged,
     /// The vendor cancelled a buyer's sign-up.
     SignUpCancelled,
     /// A preorder with units for the buyer was ordered.
@@ -30,10 +32,6 @@ pub enum NotificationKind {
     SignUpsClosed,
     /// A buyer declined their units.
     Declined,
-    /// A priority account signed up after closing.
-    LatePriority,
-    /// Priority went over a vendor's total.
-    OverStock,
     /// A vendor may publish.
     ShopApproved,
     /// An application was refused.
@@ -46,18 +44,17 @@ pub enum NotificationKind {
 
 impl NotificationKind {
     /// Every kind.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 14] = [
         Self::Granted,
         Self::GrantedPartly,
         Self::Refused,
+        Self::ShareChanged,
         Self::SignUpCancelled,
         Self::Ordered,
         Self::Arrived,
         Self::PreorderCancelled,
         Self::SignUpsClosed,
         Self::Declined,
-        Self::LatePriority,
-        Self::OverStock,
         Self::ShopApproved,
         Self::ShopRejected,
         Self::ShopSuspended,
@@ -71,14 +68,13 @@ impl NotificationKind {
             Self::Granted => "granted",
             Self::GrantedPartly => "granted_partly",
             Self::Refused => "refused",
+            Self::ShareChanged => "share_changed",
             Self::SignUpCancelled => "sign_up_cancelled",
             Self::Ordered => "ordered",
             Self::Arrived => "arrived",
             Self::PreorderCancelled => "preorder_cancelled",
             Self::SignUpsClosed => "sign_ups_closed",
             Self::Declined => "declined",
-            Self::LatePriority => "late_priority",
-            Self::OverStock => "over_stock",
             Self::ShopApproved => "shop_approved",
             Self::ShopRejected => "shop_rejected",
             Self::ShopSuspended => "shop_suspended",

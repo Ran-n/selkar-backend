@@ -1,13 +1,12 @@
 {
   "data": [
     {
-      "buyer_account": 2,
       "created_at": "2024-10-04T00:00:00Z",
       "granted_quantity": null,
-      "had_priority": false,
       "id": 1,
       "note": null,
       "preorder": {
+        "can_sign_up": true,
         "closes_at": "2024-10-11T00:00:00Z",
         "created_at": "2024-10-04T00:00:00Z",
         "currency": null,

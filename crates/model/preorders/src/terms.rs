@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:18:00.093624
-+ Revised: 	2026/12/24 14:47:10.143242
++ Revised: 	2026/12/25 17:55:32.906118
 */
 
 //! What the vendor writes about a preorder, and what may still change in each status.
@@ -148,9 +148,6 @@ pub enum EditError {
     /// That term is settled in this status.
     #[error("{0} can't change any more.")]
     Settled(&'static str),
-    /// Buyers count on the units there are.
-    #[error("The total can only be raised once sign-ups are closed.")]
-    Lowered,
     /// Somebody has asked for more units than the new maximum.
     #[error("Someone has already asked for {0} units.")]
     BelowRequests(i32),
@@ -174,14 +171,6 @@ impl Terms {
         if let Some(settled) = self.changed(&new).find(|term| !is_editable(term, status)) {
             return Err(EditError::Settled(settled));
         }
-        let is_lowered = match (self.total_quantity, new.total_quantity) {
-            (Some(old), Some(new)) => new < old,
-            (None, Some(_)) => true,
-            (_, None) => false,
-        };
-        if is_lowered && !matches!(status, PreorderStatus::Draft | PreorderStatus::Open) {
-            return Err(EditError::Lowered);
-        }
         Ok(new)
     }
 
@@ -202,15 +191,14 @@ impl Terms {
     }
 }
 
-/// Which terms can still change. The expected day stays open until the units arrive, because a delay is what buyers want
-/// to know about.
+/// Which terms can still change. The total and the expected day stay open until the units arrive: a vendor may get more
+/// units or fewer than they counted on, and a delay is what buyers want to know about.
 fn is_editable(term: &str, status: PreorderStatus) -> bool {
     match status {
         PreorderStatus::Draft => true,
         PreorderStatus::Open => !matches!(term, "unit_price_cents" | "closes_at"),
         PreorderStatus::Closed | PreorderStatus::Ordered => matches!(term, "total_quantity" | "expected_on"),
-        PreorderStatus::Arrived => term == "total_quantity",
-        PreorderStatus::Fulfilled | PreorderStatus::Cancelled => false,
+        PreorderStatus::Arrived | PreorderStatus::Fulfilled | PreorderStatus::Cancelled => false,
     }
 }
 
@@ -280,7 +268,7 @@ mod tests {
 
     #[test]
     fn unit_each_status_settles_more_terms() {
-        use PreorderStatus::{Arrived, Closed, Draft, Open, Ordered};
+        use PreorderStatus::{Closed, Draft, Open, Ordered};
         let deadline = |new: &mut Changes| new.closes_at = Some(datetime!(2027-02-01 0:00 UTC));
         let day = |new: &mut Changes| new.expected_on = Some(Some(date!(2027 - 03 - 01)));
         let cases = [
@@ -291,7 +279,11 @@ mod tests {
             (with(|new| new.max_per_buyer = Some(1)), vec![Draft, Open]),
             (
                 with(|new| new.total_quantity = Some(Some(41))),
-                vec![Draft, Open, Closed, Ordered, Arrived],
+                vec![Draft, Open, Closed, Ordered],
+            ),
+            (
+                with(|new| new.total_quantity = Some(Some(1))),
+                vec![Draft, Open, Closed, Ordered],
             ),
             (with(|_| ()), PreorderStatus::ALL.to_vec()),
         ];
@@ -305,19 +297,5 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn unit_the_total_never_goes_down_after_sign_ups_close() {
-        let to = |total| Changes {
-            total_quantity: Some(total),
-            ..Changes::default()
-        };
-        let closed = PreorderStatus::Closed;
-        assert_eq!(terms().edited(to(Some(39)), closed), Err(EditError::Lowered));
-        let unlimited = terms().edited(to(None), closed).unwrap();
-        assert_eq!(unlimited.total_quantity, None);
-        assert_eq!(unlimited.edited(to(Some(1000)), closed), Err(EditError::Lowered));
-        assert!(terms().edited(to(Some(39)), PreorderStatus::Open).is_ok());
     }
 }

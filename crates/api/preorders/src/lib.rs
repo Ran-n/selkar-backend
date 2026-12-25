@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.376629
-+ Revised: 	2026/12/24 15:31:18.407444
++ Revised: 	2026/12/25 17:55:31.203690
 */
 
 //! Preorders: writing, editing and moving them for vendors; listing and reading them for everyone.
@@ -11,8 +11,8 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json as Answer, Router};
 use selkar_backend_api_shared::{
-    ApiError, AppState, CurrentAccount, Expand, Json, Paging, Path, PreorderShown, Query, Viewer, access, own_preorder,
-    preorders_shown,
+    ApiError, AppState, Asker, CurrentAccount, Expand, Json, Paging, Path, PreorderShown, Query, Viewer, access,
+    own_preorder, preorders_shown,
 };
 use selkar_backend_preorders::{Changed, Changes, EditError, Filter, Move, MoveError, PreorderStatus, Terms};
 use selkar_backend_vendors::note;
@@ -49,6 +49,9 @@ struct Wanted {
     vendor: Option<i64>,
     #[serde(default)]
     search: String,
+    /// Only those the viewer can sign up for.
+    #[serde(default)]
+    can_sign_up: bool,
 }
 
 fn statuses(names: &str) -> Result<Vec<PreorderStatus>, ApiError> {
@@ -61,20 +64,18 @@ async fn list(
     Viewer(viewer): Viewer,
     (Query(wanted), Query(paging), Query(expand)): (Query<Wanted>, Query<Paging>, Query<Expand>),
 ) -> Result<Answer<Value>, ApiError> {
-    let own = match viewer {
-        Some(account) => state.vendors.vendor_of(account).await?.map(|vendor| vendor.id),
-        None => None,
-    };
+    let asker = Asker::of(&state, viewer).await?;
     let filter = Filter {
         viewer,
         statuses: wanted.status.as_deref().map(statuses).transpose()?.unwrap_or_default(),
+        is_joinable: wanted.can_sign_up,
         vendor: wanted.vendor,
         search: wanted.search.trim().replace('\0', ""),
         page: paging.page()?,
     };
     let preorders = state.preorders.preorders(filter, state.clock.now()).await?;
     Ok(Answer(
-        json!({ "data": preorders_shown(&state, preorders, own, &expand).await? }),
+        json!({ "data": preorders_shown(&state, preorders, asker, &expand).await? }),
     ))
 }
 
@@ -84,9 +85,9 @@ async fn read(
     Path(id): Path<i64>,
     Query(expand): Query<Expand>,
 ) -> Result<Answer<PreorderShown>, ApiError> {
-    let (preorder, vendor, is_own) = access::visible(&state, id, viewer).await?;
-    let own = is_own.then_some(vendor.id);
-    let shown = preorders_shown(&state, vec![preorder], own, &expand).await?;
+    let (preorder, _, _) = access::visible(&state, id, viewer).await?;
+    let asker = Asker::of(&state, viewer).await?;
+    let shown = preorders_shown(&state, vec![preorder], asker, &expand).await?;
     shown.into_iter().next().map(Answer).ok_or_else(ApiError::not_found)
 }
 
@@ -141,7 +142,7 @@ fn refused(error: MoveError) -> ApiError {
         MoveError::NotFrom(now) => {
             ApiError::not_allowed("preorder", now.as_str(), now.next().iter().map(|next| next.as_str()))
         }
-        MoveError::Undecided => ApiError::conflict("undecided", "Decide about every sign-up first."),
+        MoveError::Undecided => ApiError::conflict("undecided", "Share out the units first."),
         MoveError::DeadlinePassed => ApiError::conflict(
             "deadline_passed",
             "Sign-ups would already have ended. Set a later deadline first.",

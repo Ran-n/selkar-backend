@@ -1,12 +1,12 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/12/24 12:21:48.948736
-#+ Revised: 	2026/12/24 17:56:00.136343
+#+ Revised: 	2026/12/25 17:55:32.420633
 # ------------------------------------------------------------------------------
 
 [package]
 name = "selkar-backend"
-description = "Selkar's backend: preorders, sign-ups and allocation"
+description = "Selkar's backend: preorders, sign-ups and sharing out"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

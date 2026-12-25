@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:18:00.193326
-+ Revised: 	2026/12/24 15:31:18.576482
++ Revised: 	2026/12/25 17:55:33.171317
 */
 
 //! Preorders in PostgreSQL. A change locks the preorder's row, so what it checks still holds when it writes.
@@ -10,14 +10,15 @@ use selkar_backend_accounts::{AccountId, StoreError};
 use selkar_backend_health::Later;
 use selkar_backend_notifications::{Notice, NotificationKind};
 use selkar_backend_preorders::{
-    Changed, Changes, EditError, Filter, Move, MoveError, Preorder, PreorderStatus, PreorderStore, StatusChange, Terms,
+    Changed, Changes, EditError, Filter, Move, MoveError, Preorder, PreorderStatus, PreorderStore, Sharing,
+    StatusChange, Terms,
 };
 use selkar_backend_reservations::{Reservation, ReservationStatus};
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 
 use crate::notifications::{notify, wake};
-use crate::reservations::{cancel_all, held};
+use crate::reservations::{cancel_all, held, share_again};
 use crate::{Database, store_error};
 
 #[derive(sqlx::FromRow)]
@@ -33,6 +34,8 @@ struct PreorderRow {
     closes_at: OffsetDateTime,
     expected_on: Option<Date>,
     status: String,
+    is_shared_out: bool,
+    share_limit: Option<i32>,
     created_at: OffsetDateTime,
     updated_at: OffsetDateTime,
 }
@@ -49,6 +52,7 @@ impl TryFrom<PreorderRow> for Preorder {
             id: row.id,
             vendor: row.vendor_id,
             status: status(&row.status)?,
+            sharing: row.is_shared_out.then_some(Sharing { limit: row.share_limit }),
             terms: Terms {
                 title: row.title,
                 description: row.description,
@@ -96,6 +100,7 @@ impl Database {
                 account: AccountId(account),
                 kind: NotificationKind::SignUpsClosed,
                 preorder: Some(preorder),
+                quantity: None,
             })
             .collect();
         notify(&mut change, &notices, now).await?;
@@ -117,6 +122,7 @@ async fn tell_buyers(change: &mut PgConnection, held: &[Reservation], step: &Mov
             account: each.buyer,
             kind,
             preorder: Some(each.preorder),
+            quantity: None,
         })
         .collect();
     notify(change, &notices, step.at).await
@@ -228,6 +234,8 @@ impl PreorderStore for Database {
                        SELECT 1 FROM preorder_status_change \
                        WHERE preorder_id = preorder.id AND status = 'open'))) \
                        AND ($2::text[] = '{}' OR preorder.status = ANY($2)) \
+                       AND (NOT $7 OR preorder.status = 'open' OR (preorder.status = 'closed' AND NOT is_shared_out \
+                       AND EXISTS (SELECT 1 FROM account WHERE id = $1 AND kind = 'priority'))) \
                        AND ($3::bigint IS NULL OR preorder.vendor_id = $3) \
                        AND ($4 = 0 OR preorder.id < $4) \
                        AND strpos(lower(concat(preorder.title, chr(10), vendor.name) COLLATE \"und-x-icu\"), \
@@ -241,6 +249,7 @@ impl PreorderStore for Database {
                 .bind(filter.page.after)
                 .bind(filter.page.limit)
                 .bind(filter.search)
+                .bind(filter.is_joinable)
                 .fetch_all(&self.pool)
                 .await
                 .map_err(store_error)?;
@@ -269,7 +278,11 @@ impl PreorderStore for Database {
             if terms.max_per_buyer < preorder.terms.max_per_buyer.min(most) {
                 return Ok(Changed::Refused(EditError::BelowRequests(most)));
             }
+            let has_new_total = terms.total_quantity != preorder.terms.total_quantity;
             let edited = write_terms(&mut change, id, terms, now).await?;
+            if has_new_total {
+                share_again(&mut change, &edited, now).await?;
+            }
             change.commit().await.map_err(store_error)?;
             Ok(Changed::Done(edited))
         })

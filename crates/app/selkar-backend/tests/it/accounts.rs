@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.446715
-+ Revised: 	2026/12/24 13:03:01.486947
++ Revised: 	2026/12/25 17:55:32.468523
 */
 
 //! Signing up, account types and who may change them.
@@ -20,10 +20,10 @@ async fn signing_up_makes_a_standard_account(pool: PgPool) {
         .await
         .expect(StatusCode::CREATED);
     assert_eq!(account["email"], "someone@example.org");
-    assert_eq!(
-        (&account["kind"], &account["is_admin"]),
-        (&json!("standard"), &json!(false))
-    );
+    assert_eq!(account["is_admin"], false);
+    let sql = "SELECT kind FROM account";
+    let kind: String = sqlx::query_scalar(sql).fetch_one(&service.pool).await.unwrap();
+    assert_eq!(kind, "standard");
     assert!(account.get("password_hash").is_none());
 }
 
@@ -79,7 +79,15 @@ async fn an_admin_gives_priority_and_it_is_recorded(pool: PgPool) {
         .ask("GET /api/v1/me", &buyer, Value::Null)
         .await
         .expect(StatusCode::OK);
-    assert_eq!(me["kind"], "priority");
+    assert!(me.get("kind").is_none(), "only admins are told");
+    let shop = service
+        .ask("POST /api/v1/vendors", &buyer, json!({ "name": "A Tenda" }))
+        .await;
+    shop.expect(StatusCode::CREATED);
+    let route = "GET /api/v1/me/vendor?expand=account";
+    let shop = service.ask(route, &buyer, Value::Null).await.expect(StatusCode::OK);
+    assert_eq!(shop["account"]["email"], "buyer@example.org");
+    assert!(shop["account"].get("kind").is_none());
     assert_eq!(service.admin_actions().await, ["account_priority"]);
 }
 

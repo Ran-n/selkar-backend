@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.225131
-+ Revised: 	2026/12/24 16:39:05.488372
++ Revised: 	2026/12/25 17:55:32.791457
 */
 
 //! Pushes to phones: what one says, and when it is tried again.
@@ -49,6 +49,8 @@ pub struct Push {
     pub kind: NotificationKind,
     /// To which preorder: its number and its title.
     pub preorder: Option<(i64, String)>,
+    /// The units the account gets now, when that is the news.
+    pub quantity: Option<i32>,
     /// How often it was tried.
     pub attempts: i32,
 }

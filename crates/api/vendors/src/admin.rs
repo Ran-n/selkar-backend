@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.819277
-+ Revised: 	2026/12/24 14:17:56.959059
++ Revised: 	2026/12/25 17:55:32.274482
 */
 
 //! What admins do with vendors: list them by status, and decide.
@@ -13,7 +13,7 @@ use selkar_backend_vendors::{Decided, Decision, VendorStatus, note};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::answer::{OwnVendor, shown};
+use crate::answer::{OwnVendor, Owner, shown};
 
 #[derive(Deserialize)]
 pub(crate) struct Wanted {
@@ -26,7 +26,9 @@ pub(crate) async fn list(
     (Query(wanted), Query(paging), Query(expand)): (Query<Wanted>, Query<Paging>, Query<Expand>),
 ) -> Result<Answer<Value>, ApiError> {
     let vendors = state.vendors.vendors(wanted.status, paging.page()?).await?;
-    Ok(Answer(json!({ "data": shown(&state, vendors, &expand).await? })))
+    Ok(Answer(
+        json!({ "data": shown(&state, (vendors, Owner::for_admin), &expand).await? }),
+    ))
 }
 
 #[derive(Deserialize)]

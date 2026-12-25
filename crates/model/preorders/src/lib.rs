@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:17:59.956619
-+ Revised: 	2026/12/24 15:31:18.520627
++ Revised: 	2026/12/25 17:55:32.848984
 */
 
 //! Preorders: what a vendor announces, how it moves on, and who sees it.
@@ -15,7 +15,7 @@ pub use terms::{Changes, EditError, InvalidTerms, Terms};
 use selkar_backend_accounts::{AccountId, StoreError};
 use selkar_backend_health::Later;
 use selkar_backend_vendors::Page;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 /// A preorder.
@@ -29,10 +29,24 @@ pub struct Preorder {
     pub terms: Terms,
     /// Where it stands.
     pub status: PreorderStatus,
+    /// How its units are shared out; `None` until the vendor says so.
+    pub sharing: Option<Sharing>,
     /// When it was written.
     pub created_at: OffsetDateTime,
     /// When its terms or its status changed last.
     pub updated_at: OffsetDateTime,
+}
+
+/// How a vendor shares out the units.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sharing {
+    /// As many as each person gets before what is left is shared; `None` is as many as they asked for.
+    pub limit: Option<i32>,
+}
+
+impl Sharing {
+    /// The highest limit.
+    pub const MOST: i32 = 1_000_000;
 }
 
 /// A move to another status.
@@ -76,7 +90,7 @@ pub enum MoveError {
     NotFrom(PreorderStatus),
     /// It can't open, because its sign-ups would have ended.
     DeadlinePassed,
-    /// It can't be ordered, because the vendor hasn't decided about every sign-up.
+    /// It can't be ordered, because the units aren't shared out.
     Undecided,
 }
 
@@ -100,6 +114,8 @@ pub struct Filter {
     pub viewer: Option<AccountId>,
     /// Only those that stand at one of these; empty for all.
     pub statuses: Vec<PreorderStatus>,
+    /// Only those the viewer can sign up for.
+    pub is_joinable: bool,
     /// Only this vendor's.
     pub vendor: Option<i64>,
     /// Only those with this in their title or their vendor's name; empty for all.
@@ -119,7 +135,7 @@ pub trait PreorderStore: Send + Sync {
     fn preorders_numbered(&self, ids: Vec<i64>, now: OffsetDateTime) -> Later<'_, Result<Vec<Preorder>, StoreError>>;
     /// The preorders that match, newest first.
     fn preorders(&self, filter: Filter, now: OffsetDateTime) -> Later<'_, Result<Vec<Preorder>, StoreError>>;
-    /// Changes the terms with [`Terms::edited`].
+    /// Changes the terms with [`Terms::edited`]. With another total, shared units are shared again.
     fn edit_preorder(
         &self,
         id: i64,

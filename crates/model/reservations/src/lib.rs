@@ -1,32 +1,34 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:09.566131
-+ Revised: 	2026/12/24 14:47:10.290103
++ Revised: 	2026/12/25 17:55:32.968462
 */
 
 //! Sign-ups for a preorder: what a buyer may do and when, and how the vendor shares out the units.
 
-mod allocation;
+mod shares;
 mod signing_up;
 mod status;
 
-pub use allocation::{Grant, allocation};
-pub use signing_up::{Place, SignUp, may_leave, place};
+pub use shares::{Grant, may_share_out, shares};
+pub use signing_up::{Door, Place, SignUp, may_leave, place};
 pub use status::{Leave, ReservationStatus, Settle};
 
 use std::collections::HashMap;
 
 use selkar_backend_accounts::{AccountId, StoreError};
 use selkar_backend_health::Later;
-use selkar_backend_preorders::PreorderStatus;
+use selkar_backend_preorders::{PreorderStatus, Sharing};
 use selkar_backend_vendors::Page;
 use time::OffsetDateTime;
 
 /// One buyer's sign-up for one preorder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reservation {
-    /// Its number.
+    /// Its place in the order they came. It never leaves the server.
     pub id: i64,
+    /// Its number in answers, which is random, so it tells vendors nothing about that order.
+    pub number: i64,
     /// For what.
     pub preorder: i64,
     /// Whose.
@@ -53,7 +55,7 @@ pub enum ReservationError {
     /// There is no such preorder or sign-up.
     #[error("There is nothing here.")]
     Missing,
-    /// Too late, for an account without priority or for everyone.
+    /// Too late: sign-ups have closed and, for a priority account, the units are shared out.
     #[error("Sign-ups are closed.")]
     SignUpsClosed,
     /// Not a quantity this buyer can have.
@@ -73,12 +75,9 @@ pub enum ReservationError {
     /// The sign-up's own status doesn't allow it.
     #[error("A sign-up that is {} can't change this way.", .0.as_str())]
     Settled(ReservationStatus),
-    /// A priority account always gets all its units.
-    #[error("Priority sign-ups are always granted in full.")]
-    PriorityInFull,
-    /// The grants add up to more than there is.
-    #[error("There are only {0} units left.")]
-    OverStock(i64),
+    /// The units are at the vendor's, so who gets them is settled.
+    #[error("Shares can't change once the units have arrived.")]
+    Arrived,
 }
 
 /// How many units a preorder's buyers have asked for and been given.
@@ -90,14 +89,6 @@ pub struct Tally {
     pub granted: i64,
 }
 
-impl Tally {
-    /// The units to get beyond the total, because priority accounts always get theirs.
-    #[must_use]
-    pub fn over(self, total: Option<i32>) -> i64 {
-        total.map_or(0, |total| (self.granted - i64::from(total)).max(0))
-    }
-}
-
 /// An answer that can also be a refusal.
 pub type Outcome<T> = Result<Result<T, ReservationError>, StoreError>;
 
@@ -105,18 +96,18 @@ pub type Outcome<T> = Result<Result<T, ReservationError>, StoreError>;
 pub trait ReservationStore: Send + Sync {
     /// Signs up, or changes the sign-up there is, with [`place`].
     fn sign_up(&self, sign_up: SignUp) -> Later<'_, Outcome<Reservation>>;
-    /// The buyer leaves, if [`may_leave`] says so.
+    /// The buyer leaves, if [`may_leave`] says so. Units they had are shared again.
     fn leave(&self, preorder: i64, buyer: AccountId, how: (Leave, OffsetDateTime)) -> Later<'_, Outcome<Reservation>>;
-    /// Shares out units with [`allocation`]: all the grants or none. Answers the sign-ups that changed.
-    fn allocate(&self, preorder: i64, grants: Vec<Grant>, now: OffsetDateTime) -> Later<'_, Outcome<Vec<Reservation>>>;
-    /// The vendor cancels sign-ups or marks them collected: all of them or none.
+    /// Shares out the units with [`shares`], this way from now on. Answers the sign-ups that changed.
+    fn share_out(&self, preorder: i64, sharing: Sharing, now: OffsetDateTime) -> Later<'_, Outcome<Vec<Reservation>>>;
+    /// The vendor cancels sign-ups or marks them collected: all of them or none. Units of cancelled ones are shared again.
     fn settle(&self, preorder: i64, settle: Settle) -> Later<'_, Outcome<Vec<Reservation>>>;
     /// The buyer's sign-up for the preorder, if they have a live one.
     fn reservation_of(&self, preorder: i64, buyer: AccountId) -> Later<'_, Result<Option<Reservation>, StoreError>>;
     /// Every sign-up of the buyer, newest first.
     fn reservations_by(&self, buyer: AccountId, page: Page) -> Later<'_, Result<Vec<Reservation>, StoreError>>;
-    /// The sign-ups for the preorder, in the order they came.
-    fn reservations_for(&self, preorder: i64, page: Page) -> Later<'_, Result<Vec<Reservation>, StoreError>>;
+    /// The sign-ups for the preorder with their buyers' names, by name.
+    fn reservations_for(&self, preorder: i64, page: Page) -> Later<'_, Result<Vec<(Reservation, String)>, StoreError>>;
     /// The tallies of those preorders; one without sign-ups may be missing.
     fn tallies(&self, preorders: Vec<i64>) -> Later<'_, Result<HashMap<i64, Tally>, StoreError>>;
 }

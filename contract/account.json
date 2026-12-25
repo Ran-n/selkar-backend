@@ -3,6 +3,5 @@
   "display_name": "Uxía",
   "email": "owner@example.org",
   "id": 1,
-  "is_admin": false,
-  "kind": "standard"
+  "is_admin": false
 }

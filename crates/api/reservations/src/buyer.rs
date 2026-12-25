@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:07.753761
-+ Revised: 	2026/12/24 14:36:07.753761
++ Revised: 	2026/12/25 17:55:31.324925
 */
 
 //! What buyers do: sign up, change it, leave, and see their sign-ups.
@@ -91,9 +91,8 @@ pub(crate) async fn all_mine(
     CurrentAccount(session): CurrentAccount,
     (Query(paging), Query(expand)): (Query<Paging>, Query<Expand>),
 ) -> Result<Answer<Value>, ApiError> {
-    let found = state
-        .reservations
-        .reservations_by(session.account.id, paging.page()?)
-        .await?;
-    Ok(Answer(json!({ "data": with_preorders(&state, found, &expand).await? })))
+    let buyer = session.account.id;
+    let found = state.reservations.reservations_by(buyer, paging.page()?).await?;
+    let shown = with_preorders(&state, (buyer, found), &expand).await?;
+    Ok(Answer(json!({ "data": shown })))
 }

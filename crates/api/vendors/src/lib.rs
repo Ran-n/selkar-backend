@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:53.007897
-+ Revised: 	2026/12/24 15:30:02.113260
++ Revised: 	2026/12/25 17:55:32.380875
 */
 
 //! Vendor profiles: applying and editing for the owner, reading for everyone, deciding for admins.
@@ -18,7 +18,7 @@ use selkar_backend_api_shared::{ApiError, AppState, CurrentAccount, Expand, Json
 use selkar_backend_vendors::{Changes, Profile, VendorStatus};
 use serde::Deserialize;
 
-use crate::answer::{OwnVendor, shown};
+use crate::answer::{OwnVendor, Owner, shown};
 
 /// The routes of this crate.
 pub fn routes() -> Router<AppState> {
@@ -76,7 +76,7 @@ async fn mine(
     Query(expand): Query<Expand>,
 ) -> Result<Answer<OwnVendor>, ApiError> {
     let vendor = state.vendors.vendor_of(session.account.id).await?;
-    let shown = shown(&state, vendor.into_iter().collect(), &expand).await?;
+    let shown = shown(&state, (vendor.into_iter().collect(), Owner::for_itself), &expand).await?;
     shown.into_iter().next().map(Answer).ok_or_else(ApiError::not_found)
 }
 

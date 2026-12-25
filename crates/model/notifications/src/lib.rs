@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 15:27:15.007351
-+ Revised: 	2026/12/24 15:27:15.007351
++ Revised: 	2026/12/25 17:55:32.733605
 */
 
 //! What people are told about: a list each of them reads in the app, and pushes to their phones.
@@ -26,6 +26,8 @@ pub struct Notice {
     pub kind: NotificationKind,
     /// To which preorder.
     pub preorder: Option<i64>,
+    /// The units the account gets now, when that is the news.
+    pub quantity: Option<i32>,
 }
 
 /// One entry of the list.
@@ -37,6 +39,8 @@ pub struct Notification {
     pub kind: NotificationKind,
     /// To which preorder.
     pub preorder: Option<i64>,
+    /// The units the account got with it, when that was the news.
+    pub quantity: Option<i32>,
     /// When.
     pub created_at: OffsetDateTime,
     /// When it was read, if it was.

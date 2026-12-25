@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:44.043320
-+ Revised: 	2026/12/24 20:49:21.829936
++ Revised: 	2026/12/25 17:55:31.040033
 -->
 
 # Changelog
@@ -12,6 +12,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- Added `PUT /api/v1/preorders/{id}/sharing`: the vendor chooses to give everyone what they asked for or up to a limit, and the
+  server works out who gets how many, again whenever the total or the sign-ups change.
+- Added the `share_changed` notification, with the new number of units in `quantity`.
+- Added `can_sign_up` to preorders and to the filters of their list.
+
+### Changed
+
+- Let vendors change a preorder's total up or down until the units arrive; from then on it is settled.
+- Made priority accounts the first to get units and the last to lose them, within the total. Late ones wait for the vendor
+  like everyone, and only until the units are shared out.
+- Hid who has priority from everyone but admins, in every answer.
+- Listed a preorder's sign-ups for its vendor by name, with `buyer_name` instead of the account, and without times.
+- Made the `id` of a sign-up in answers a random number, which doesn't tell the order people signed up in.
+- Made `bulk-status` answer 204 without the sign-ups that changed.
+
+### Removed
+
+- Removed `PUT /api/v1/preorders/{id}/allocation`, where the vendor wrote each person's units.
+- Removed going over a preorder's total, with its `over_stock_quantity`.
+- Removed the notifications `over_stock` and `late_priority`.
 
 ## [0.1.1] - 2026-12-24
 

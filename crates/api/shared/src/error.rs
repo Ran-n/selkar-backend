@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 13:02:52.426362
-+ Revised: 	2026/12/24 14:47:08.339349
++ Revised: 	2026/12/25 17:55:32.060932
 */
 
 //! An error answer: a status, a stable code for programs and a sentence for people.
@@ -164,10 +164,10 @@ impl From<ReservationError> for ApiError {
             ReservationError::Missing => return Self::not_found(),
             ReservationError::Quantity { .. } => return Self::invalid("invalid_quantity", error.to_string()),
             ReservationError::SignUpsClosed => "sign_ups_closed",
-            ReservationError::OnlyWhile(_) | ReservationError::Over => "wrong_preorder_status",
+            ReservationError::OnlyWhile(_) | ReservationError::Arrived | ReservationError::Over => {
+                "wrong_preorder_status"
+            }
             ReservationError::Settled(_) => "reservation_settled",
-            ReservationError::PriorityInFull => "priority_in_full",
-            ReservationError::OverStock(_) => "over_stock",
         };
         Self::conflict(code, error.to_string())
     }
