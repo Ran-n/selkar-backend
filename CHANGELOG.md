@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 12:21:44.043320
-+ Revised: 	2026/12/25 18:05:20.151768
++ Revised: 	2026/12/26 00:30:18.330962
 -->
 
 # Changelog
@@ -16,6 +16,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Updated the GitHub actions of the release and the checks to ones that run on a supported Node.
+
+### Fixed
+
+- Fixed sharing out by a limit taking very long, with the preorder held up meanwhile, when there were very many units for few
+  people.
+- Fixed settling many sign-ups at once getting much slower the more there were.
 
 ## [0.2.0] - 2026-12-25
 

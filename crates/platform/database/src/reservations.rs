@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:11.625378
-+ Revised: 	2026/12/25 17:55:33.219286
++ Revised: 	2026/12/26 00:30:18.683905
 */
 
 //! Sign-ups in PostgreSQL. Every change locks the preorder's row first, so changes to one preorder queue up.
@@ -330,11 +330,8 @@ impl ReservationStore for Database {
             let sql = "SELECT * FROM reservation WHERE preorder_id = $1 AND number = ANY($2)";
             let query = sqlx::query_as(sql).bind(preorder.id).bind(&settle.reservations);
             let found = all(query.fetch_all(&mut *change).await.map_err(store_error)?)?;
-            if !settle
-                .reservations
-                .iter()
-                .all(|number| found.iter().any(|each| each.number == *number))
-            {
+            let there: HashSet<_> = found.iter().map(|each| each.number).collect();
+            if !settle.reservations.iter().all(|number| there.contains(number)) {
                 return Ok(Err(ReservationError::Missing));
             }
             let mut checks = found.iter().map(|each| settle.check(each.status, preorder.status));

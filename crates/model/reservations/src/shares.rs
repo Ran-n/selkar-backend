@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 14:36:09.108143
-+ Revised: 	2026/12/25 17:55:33.553480
++ Revised: 	2026/12/26 00:30:18.543302
 */
 
 //! Sharing out the units: who gets how many follows from the total, the way the vendor chose and the sign-ups, and is
@@ -105,20 +105,26 @@ impl Deal {
         }
     }
 
-    /// One unit each, again and again, until each of them has `limit`.
+    /// One unit each, again and again, until each of them has `limit`. The turns in which everyone gets one are taken
+    /// together, because there can be millions of them.
     fn round(&mut self, kind: AccountKind, limit: i32) {
         let is_theirs = |hand: &&mut Hand| hand.kind == kind;
         let mut waiting: Vec<_> = self.hands.iter_mut().filter(is_theirs).collect();
         loop {
             waiting.retain(|hand| hand.has < hand.asked.min(limit));
-            if waiting.is_empty() || self.left == 0 {
+            let least = waiting
+                .iter()
+                .map(|hand| i64::from(hand.asked.min(limit) - hand.has))
+                .min();
+            let Some(least) = least.filter(|_| self.left > 0) else {
                 return;
-            }
+            };
+            let people = i64::try_from(waiting.len()).unwrap_or(i64::MAX);
+            let turns = least.min(self.left / people).max(1);
             for hand in &mut waiting {
-                if self.left > 0 {
-                    hand.has += 1;
-                    self.left -= 1;
-                }
+                let more = turns.min(self.left);
+                hand.has += i32::try_from(more).unwrap_or(0);
+                self.left -= more;
             }
         }
     }
@@ -191,6 +197,14 @@ mod tests {
         assert_eq!(shared(3, 2, &with_priority), [1, 2]);
         assert_eq!(shared(9, 2, &with_priority), [2, 3], "what is left goes to priority");
         assert_eq!(shared(None, 2, &with_priority), [2, 3]);
+    }
+
+    #[test]
+    fn unit_a_billion_units_are_shared_in_a_moment() {
+        let people = held(&[(1_000_000, false); 1000]);
+        assert_eq!(shared(None, 1_000_000, &people), [1_000_000; 1000]);
+        let few = shared(1_000_001, 1_000_000, &people);
+        assert_eq!((few[0], few[1], few[999]), (1001, 1000, 1000));
     }
 
     #[test]
